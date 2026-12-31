@@ -1,5 +1,6 @@
 import 'package:material_ui/material_ui.dart';
 import '../models/media_item.dart';
+import '../services/notification_service.dart';
 import '../services/storage_service.dart';
 import '../utils/formatters.dart';
 
@@ -26,9 +27,24 @@ class SettingsProvider extends ChangeNotifier {
     await _storage.saveSettings(next);
   }
 
+  Future<void> completeOnboarding() async {
+    await update(_settings.copyWith(hasCompletedOnboarding: true));
+  }
+
+  Future<void> setNotificationsEnabled(bool enabled) async {
+    await NotificationService.setAutomatedReminders(enabled);
+    await update(_settings.copyWith(notificationsEnabled: enabled));
+  }
+
   bool verifyPin(String pin) {
     if (!hasPin) return true;
     return Formatters.hashPin(pin) == _settings.pinHash;
+  }
+
+  bool verifyRecoveryAnswer(String answer) {
+    if (_settings.recoveryAnswerHash == null) return false;
+    return Formatters.hashPin(answer.trim().toLowerCase()) ==
+        _settings.recoveryAnswerHash;
   }
 
   Future<void> setPin(String pin) async {
@@ -38,8 +54,28 @@ class SettingsProvider extends ChangeNotifier {
     ));
   }
 
+  Future<void> setupVault({
+    required String pin,
+    required bool faceIdEnabled,
+    String? recoveryQuestion,
+    String? recoveryAnswer,
+  }) async {
+    await update(_settings.copyWith(
+      pinHash: Formatters.hashPin(pin),
+      faceIdEnabled: faceIdEnabled,
+      recoveryQuestion: recoveryQuestion,
+      recoveryAnswerHash: (recoveryAnswer != null && recoveryAnswer.trim().isNotEmpty)
+          ? Formatters.hashPin(recoveryAnswer.trim().toLowerCase())
+          : null,
+    ));
+  }
+
   Future<void> clearPin() async {
-    await update(_settings.copyWith(clearPin: true, appLockEnabled: false));
+    await update(_settings.copyWith(
+      clearPin: true,
+      appLockEnabled: false,
+      faceIdEnabled: false,
+    ));
   }
 
   Future<void> toggleShortcut(String shortcutKey) async {
@@ -57,6 +93,11 @@ class SettingsProvider extends ChangeNotifier {
   }
 
   Future<void> resetAllSettings() async {
-    await update(AppSettings(isPremium: _settings.isPremium, selectedPlan: _settings.selectedPlan));
+    await update(AppSettings(
+      hasCompletedOnboarding: _settings.hasCompletedOnboarding,
+      notificationsEnabled: _settings.notificationsEnabled,
+      isPremium: _settings.isPremium,
+      selectedPlan: _settings.selectedPlan,
+    ));
   }
 }

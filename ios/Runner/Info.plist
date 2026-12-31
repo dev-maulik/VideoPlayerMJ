@@ -77,6 +77,8 @@
 	<string>PlayAll uses the local network for Wi-Fi File Transfer, NAS, SMB, DLNA/Cast, and media servers.</string>
 	<key>NSPhotoLibraryUsageDescription</key>
 	<string>PlayAll accesses your media library to import videos and save player screenshots.</string>
+	<key>NSFaceIDUsageDescription</key>
+	<string>PlayAll uses Face ID to unlock your Private Vault and protected videos.</string>
 	<key>UIFileSharingEnabled</key>
 	<true/>
 	<key>LSSupportsOpeningDocumentsInPlace</key>

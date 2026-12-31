@@ -20,7 +20,6 @@ class NetworkCloudScreen extends StatefulWidget {
 class _NetworkCloudScreenState extends State<NetworkCloudScreen>
     with SingleTickerProviderStateMixin {
   late final TabController _tabCtrl;
-  static const _uuid = Uuid();
 
   @override
   void initState() {
@@ -38,200 +37,10 @@ class _NetworkCloudScreenState extends State<NetworkCloudScreen>
     super.dispose();
   }
 
-  Future<void> _addNetworkDialog({NetworkProtocol? preset}) async {
-    NetworkProtocol protocol = preset ?? NetworkProtocol.smb;
-    final nameCtrl = TextEditingController();
-    final hostCtrl = TextEditingController();
-    final portCtrl = TextEditingController();
-    final userCtrl = TextEditingController();
-    final passCtrl = TextEditingController();
-    final tokenCtrl = TextEditingController();
-    final pathCtrl = TextEditingController();
-
-    final ok = await showDialog<bool>(
-      context: context,
-      builder: (ctx) => StatefulBuilder(
-        builder: (ctx, setModal) => AlertDialog(
-          title: const Text('Add Network / Media Server'),
-          content: SingleChildScrollView(
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                DropdownButtonFormField<NetworkProtocol>(
-                  initialValue: protocol,
-                  decoration: const InputDecoration(labelText: 'Protocol / Server'),
-                  items: NetworkProtocol.values
-                      .map((p) => DropdownMenuItem(
-                            value: p,
-                            child: Text(p.name.toUpperCase()),
-                          ))
-                      .toList(),
-                  onChanged: (v) {
-                    if (v != null) setModal(() => protocol = v);
-                  },
-                ),
-                const SizedBox(height: 10),
-                TextField(
-                  controller: nameCtrl,
-                  decoration: const InputDecoration(hintText: 'Display Name (e.g. Home NAS)'),
-                ),
-                const SizedBox(height: 10),
-                TextField(
-                  controller: hostCtrl,
-                  decoration: const InputDecoration(
-                    hintText: 'Host / IP (e.g. 192.168.1.50 or http://nas.local)',
-                  ),
-                ),
-                const SizedBox(height: 10),
-                TextField(
-                  controller: portCtrl,
-                  keyboardType: TextInputType.number,
-                  decoration: const InputDecoration(hintText: 'Port (optional)'),
-                ),
-                const SizedBox(height: 10),
-                if (protocol == NetworkProtocol.plex ||
-                    protocol == NetworkProtocol.emby ||
-                    protocol == NetworkProtocol.jellyfin)
-                  TextField(
-                    controller: tokenCtrl,
-                    decoration: const InputDecoration(hintText: 'API Token / X-Plex-Token'),
-                  )
-                else ...[
-                  TextField(
-                    controller: userCtrl,
-                    decoration: const InputDecoration(hintText: 'Username (optional)'),
-                  ),
-                  const SizedBox(height: 10),
-                  TextField(
-                    controller: passCtrl,
-                    obscureText: true,
-                    decoration: const InputDecoration(hintText: 'Password (optional)'),
-                  ),
-                  const SizedBox(height: 10),
-                  TextField(
-                    controller: pathCtrl,
-                    decoration: const InputDecoration(hintText: 'Share Path (e.g. /Movies/film.mkv)'),
-                  ),
-                ],
-              ],
-            ),
-          ),
-          actions: [
-            TextButton(
-              onPressed: () => Navigator.pop(ctx, false),
-              child: const Text('Cancel'),
-            ),
-            ElevatedButton(
-              onPressed: () => Navigator.pop(ctx, true),
-              child: const Text('Save'),
-            ),
-          ],
-        ),
-      ),
+  void _openAddConnections() {
+    Navigator.of(context).push(
+      MaterialPageRoute<void>(builder: (_) => const AddConnectionsScreen()),
     );
-
-    if (ok == true && hostCtrl.text.trim().isNotEmpty && mounted) {
-      await context.read<LibraryProvider>().addNetworkSource(
-            NetworkSource(
-              id: _uuid.v4(),
-              name: nameCtrl.text.trim().isEmpty
-                  ? '${protocol.name.toUpperCase()} Server'
-                  : nameCtrl.text.trim(),
-              protocol: protocol,
-              host: hostCtrl.text.trim(),
-              port: int.tryParse(portCtrl.text.trim()) ?? 0,
-              username: userCtrl.text.trim(),
-              password: passCtrl.text,
-              token: tokenCtrl.text.trim(),
-              basePath: pathCtrl.text.trim(),
-            ),
-          );
-    }
-  }
-
-  Future<void> _addCloudDialog({CloudProviderType? preset}) async {
-    CloudProviderType provider = preset ?? CloudProviderType.dropbox;
-    final nameCtrl = TextEditingController();
-    final emailCtrl = TextEditingController();
-    final tokenCtrl = TextEditingController();
-    final urlCtrl = TextEditingController();
-
-    final ok = await showDialog<bool>(
-      context: context,
-      builder: (ctx) => StatefulBuilder(
-        builder: (ctx, setModal) => AlertDialog(
-          title: const Text('Add Cloud Connection'),
-          content: SingleChildScrollView(
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                DropdownButtonFormField<CloudProviderType>(
-                  initialValue: provider,
-                  decoration: const InputDecoration(labelText: 'Cloud Service'),
-                  items: CloudProviderType.values
-                      .map((p) => DropdownMenuItem(
-                            value: p,
-                            child: Text(p.name.toUpperCase()),
-                          ))
-                      .toList(),
-                  onChanged: (v) {
-                    if (v != null) setModal(() => provider = v);
-                  },
-                ),
-                const SizedBox(height: 10),
-                TextField(
-                  controller: nameCtrl,
-                  decoration: const InputDecoration(hintText: 'Connection Name'),
-                ),
-                const SizedBox(height: 10),
-                TextField(
-                  controller: emailCtrl,
-                  decoration: const InputDecoration(hintText: 'Account Email (optional)'),
-                ),
-                const SizedBox(height: 10),
-                TextField(
-                  controller: urlCtrl,
-                  decoration: const InputDecoration(
-                    hintText: 'Direct Cloud Share / WebDAV URL (optional)',
-                  ),
-                ),
-                const SizedBox(height: 10),
-                TextField(
-                  controller: tokenCtrl,
-                  decoration: const InputDecoration(hintText: 'Access Token (optional)'),
-                ),
-              ],
-            ),
-          ),
-          actions: [
-            TextButton(
-              onPressed: () => Navigator.pop(ctx, false),
-              child: const Text('Cancel'),
-            ),
-            ElevatedButton(
-              onPressed: () => Navigator.pop(ctx, true),
-              child: const Text('Connect'),
-            ),
-          ],
-        ),
-      ),
-    );
-
-    if (ok == true && mounted) {
-      await context.read<LibraryProvider>().addCloudConnection(
-            CloudConnection(
-              id: _uuid.v4(),
-              name: nameCtrl.text.trim().isEmpty
-                  ? provider.name.toUpperCase()
-                  : nameCtrl.text.trim(),
-              provider: provider,
-              accountEmail: emailCtrl.text.trim(),
-              endpointUrl: urlCtrl.text.trim(),
-              accessToken: tokenCtrl.text.trim(),
-              connectedAt: DateTime.now(),
-            ),
-          );
-    }
   }
 
   Future<void> _browseCloudConnection(CloudConnection conn) async {
@@ -413,8 +222,15 @@ class _NetworkCloudScreenState extends State<NetworkCloudScreen>
     final lib = context.watch<LibraryProvider>();
 
     return Scaffold(
+      backgroundColor: AppColors.background,
       appBar: AppBar(
         title: const Text('Network & Cloud'),
+        actions: [
+          IconButton(
+            icon: const Icon(Icons.add_rounded, size: 28),
+            onPressed: _openAddConnections,
+          ),
+        ],
         bottom: TabBar(
           controller: _tabCtrl,
           tabs: const [
@@ -426,58 +242,46 @@ class _NetworkCloudScreenState extends State<NetworkCloudScreen>
       body: TabBarView(
         controller: _tabCtrl,
         children: [
-          // Tab 1: Network & Media Servers
           ListView(
             padding: const EdgeInsets.all(16),
             children: [
-              const Text(
-                'Quick Connect',
-                style: TextStyle(fontSize: 15, fontWeight: FontWeight.w700),
-              ),
-              const SizedBox(height: 10),
-              Wrap(
-                spacing: 8,
-                runSpacing: 8,
-                children: [
-                  _protoChip('Plex', NetworkProtocol.plex),
-                  _protoChip('Emby', NetworkProtocol.emby),
-                  _protoChip('Jellyfin', NetworkProtocol.jellyfin),
-                  _protoChip('SMB', NetworkProtocol.smb),
-                  _protoChip('FTP', NetworkProtocol.ftp),
-                  _protoChip('SFTP', NetworkProtocol.sftp),
-                  _protoChip('NFS', NetworkProtocol.nfs),
-                  _protoChip('NAS', NetworkProtocol.nas),
-                  _protoChip('WebDAV', NetworkProtocol.webdav),
-                ],
-              ),
-              const SizedBox(height: 20),
-              Row(
-                children: [
-                  const Text(
-                    'Saved Connections',
-                    style: TextStyle(fontSize: 15, fontWeight: FontWeight.w700),
-                  ),
-                  const Spacer(),
-                  TextButton.icon(
-                    onPressed: () => _addNetworkDialog(),
-                    icon: const Icon(Icons.add_rounded),
-                    label: const Text('Add Server'),
-                  ),
-                ],
-              ),
               if (lib.networkSources.isEmpty)
-                const Padding(
-                  padding: EdgeInsets.symmetric(vertical: 24),
-                  child: Text(
-                    'Connect Plex, Emby, Jellyfin, SMB, FTP, SFTP, NFS, NAS, or WebDAV servers.',
-                    style: TextStyle(color: AppColors.textSecondary),
+                Padding(
+                  padding: const EdgeInsets.symmetric(vertical: 40),
+                  child: Column(
+                    children: [
+                      const Icon(Icons.dns_rounded,
+                          size: 52, color: AppColors.teal),
+                      const SizedBox(height: 14),
+                      const Text(
+                        'No Network Servers Added',
+                        style: TextStyle(
+                            fontSize: 17, fontWeight: FontWeight.w600),
+                      ),
+                      const SizedBox(height: 8),
+                      const Text(
+                        'Connect SMB, FTP, WebDAV, Plex, Emby, or Jellyfin.',
+                        style: TextStyle(color: AppColors.textSecondary),
+                      ),
+                      const SizedBox(height: 18),
+                      ElevatedButton(
+                        style: ElevatedButton.styleFrom(
+                          backgroundColor: AppColors.primaryBlue,
+                          foregroundColor: Colors.white,
+                          shape: const StadiumBorder(),
+                        ),
+                        onPressed: _openAddConnections,
+                        child: const Text('Add Connections'),
+                      ),
+                    ],
                   ),
                 )
               else
                 ...lib.networkSources.map(
                   (src) => Card(
                     child: ListTile(
-                      leading: const Icon(Icons.dns_rounded, color: AppColors.teal),
+                      leading:
+                          const Icon(Icons.dns_rounded, color: AppColors.teal),
                       title: Text(src.name),
                       subtitle: Text(src.displayAddress,
                           maxLines: 1, overflow: TextOverflow.ellipsis),
@@ -491,48 +295,38 @@ class _NetworkCloudScreenState extends State<NetworkCloudScreen>
                 ),
             ],
           ),
-
-          // Tab 2: Cloud Storage
           ListView(
             padding: const EdgeInsets.all(16),
             children: [
-              const Text(
-                'Supported Cloud Services',
-                style: TextStyle(fontSize: 15, fontWeight: FontWeight.w700),
-              ),
-              const SizedBox(height: 10),
-              Wrap(
-                spacing: 8,
-                runSpacing: 8,
-                children: [
-                  _cloudChip('Dropbox', CloudProviderType.dropbox),
-                  _cloudChip('Box', CloudProviderType.box),
-                  _cloudChip('Google Drive', CloudProviderType.googleDrive),
-                  _cloudChip('OneDrive', CloudProviderType.oneDrive),
-                  _cloudChip('WebDAV', CloudProviderType.webdav),
-                ],
-              ),
-              const SizedBox(height: 20),
-              Row(
-                children: [
-                  const Text(
-                    'Connected Accounts',
-                    style: TextStyle(fontSize: 15, fontWeight: FontWeight.w700),
-                  ),
-                  const Spacer(),
-                  TextButton.icon(
-                    onPressed: () => _addCloudDialog(),
-                    icon: const Icon(Icons.add_rounded),
-                    label: const Text('Add Cloud'),
-                  ),
-                ],
-              ),
               if (lib.cloudConnections.isEmpty)
-                const Padding(
-                  padding: EdgeInsets.symmetric(vertical: 24),
-                  child: Text(
-                    'Tap any cloud provider above to connect and stream media directly.',
-                    style: TextStyle(color: AppColors.textSecondary),
+                Padding(
+                  padding: const EdgeInsets.symmetric(vertical: 40),
+                  child: Column(
+                    children: [
+                      const Icon(Icons.cloud_outlined,
+                          size: 52, color: AppColors.primaryBlue),
+                      const SizedBox(height: 14),
+                      const Text(
+                        'No Cloud Accounts Connected',
+                        style: TextStyle(
+                            fontSize: 17, fontWeight: FontWeight.w600),
+                      ),
+                      const SizedBox(height: 8),
+                      const Text(
+                        'Connect Dropbox, Box, Google Drive, OneDrive, or WebDAV.',
+                        style: TextStyle(color: AppColors.textSecondary),
+                      ),
+                      const SizedBox(height: 18),
+                      ElevatedButton(
+                        style: ElevatedButton.styleFrom(
+                          backgroundColor: AppColors.primaryBlue,
+                          foregroundColor: Colors.white,
+                          shape: const StadiumBorder(),
+                        ),
+                        onPressed: _openAddConnections,
+                        child: const Text('Add Cloud Connection'),
+                      ),
+                    ],
                   ),
                 )
               else
@@ -561,20 +355,423 @@ class _NetworkCloudScreenState extends State<NetworkCloudScreen>
       ),
     );
   }
+}
 
-  Widget _protoChip(String label, NetworkProtocol proto) {
-    return ActionChip(
-      avatar: const Icon(Icons.add_rounded, size: 16),
-      label: Text(label),
-      onPressed: () => _addNetworkDialog(preset: proto),
+class AddConnectionsScreen extends StatelessWidget {
+  const AddConnectionsScreen({super.key});
+
+  @override
+  Widget build(BuildContext context) {
+    return Scaffold(
+      backgroundColor: AppColors.background,
+      appBar: AppBar(title: const Text('Add Connections')),
+      body: ListView(
+        padding: const EdgeInsets.all(16),
+        children: [
+          _sectionTitle('ADD NEW CONNECTION'),
+          _group([
+            _row(context, 'SMB Server', Icons.grid_view_rounded, AppColors.teal,
+                () => _openNetworkForm(context, NetworkProtocol.smb, 'SMB Server', 445)),
+            _row(context, 'FTP Server', Icons.folder_shared_rounded, AppColors.primaryBlue,
+                () => _openNetworkForm(context, NetworkProtocol.ftp, 'FTP Server', 21)),
+            _row(context, 'SFTP / FTPES Server', Icons.lock_outline_rounded, AppColors.cyan,
+                () => _openNetworkForm(context, NetworkProtocol.sftp, 'SFTP Server', 22)),
+            _row(context, 'WebDAV Server', Icons.cloud_queue_rounded, AppColors.indigo,
+                () => _openNetworkForm(context, NetworkProtocol.webdav, 'WebDAV Server', 443),
+                divider: false),
+          ]),
+          const SizedBox(height: 20),
+          _sectionTitle('CLOUD CONNECTION'),
+          _group([
+            _row(context, 'Drop Box', Icons.inventory_2_rounded, AppColors.primaryBlue,
+                () => _openCloudForm(context, CloudProviderType.dropbox, 'Dropbox')),
+            _row(context, 'Box', Icons.crop_square_rounded, AppColors.electricBlue,
+                () => _openCloudForm(context, CloudProviderType.box, 'Box')),
+            _row(context, 'Google Drive', Icons.add_to_drive_rounded, AppColors.green,
+                () => _openCloudForm(context, CloudProviderType.googleDrive, 'Google Drive')),
+            _row(context, 'OneDrive', Icons.cloud_rounded, AppColors.teal,
+                () => _openCloudForm(context, CloudProviderType.oneDrive, 'OneDrive'),
+                divider: false),
+          ]),
+          const SizedBox(height: 20),
+          _sectionTitle('MEDIA SERVERS'),
+          _group([
+            _row(context, 'Plex Server', Icons.play_arrow_rounded, AppColors.orange,
+                () => _openNetworkForm(context, NetworkProtocol.plex, 'Plex Server', 32400)),
+            _row(context, 'Emby Server', Icons.play_circle_rounded, AppColors.green,
+                () => _openNetworkForm(context, NetworkProtocol.emby, 'Emby Server', 8096)),
+            _row(context, 'Jellyfin Server', Icons.change_history_rounded, AppColors.premiumPurple,
+                () => _openNetworkForm(context, NetworkProtocol.jellyfin, 'Jellyfin Server', 8096),
+                divider: false),
+          ]),
+        ],
+      ),
     );
   }
 
-  Widget _cloudChip(String label, CloudProviderType type) {
-    return ActionChip(
-      avatar: const Icon(Icons.cloud_outlined, size: 16),
-      label: Text(label),
-      onPressed: () => _addCloudDialog(preset: type),
+  void _openNetworkForm(BuildContext context, NetworkProtocol proto,
+      String title, int defaultPort) {
+    Navigator.of(context).push(
+      MaterialPageRoute<void>(
+        builder: (_) => _NetworkFormScreen(
+          protocol: proto,
+          title: title,
+          defaultPort: defaultPort,
+        ),
+      ),
+    );
+  }
+
+  void _openCloudForm(
+      BuildContext context, CloudProviderType type, String title) {
+    Navigator.of(context).push(
+      MaterialPageRoute<void>(
+        builder: (_) => _CloudFormScreen(provider: type, title: title),
+      ),
+    );
+  }
+
+  Widget _sectionTitle(String text) => Padding(
+        padding: const EdgeInsets.only(left: 4, bottom: 8),
+        child: Text(
+          text,
+          style: const TextStyle(
+            fontSize: 12,
+            fontWeight: FontWeight.w600,
+            letterSpacing: 0.7,
+            color: AppColors.textSecondary,
+          ),
+        ),
+      );
+
+  Widget _group(List<Widget> children) => Container(
+        decoration: BoxDecoration(
+          color: AppColors.surface,
+          borderRadius: BorderRadius.circular(18),
+        ),
+        child: Column(children: children),
+      );
+
+  Widget _row(BuildContext context, String label, IconData icon, Color color,
+      VoidCallback onTap,
+      {bool divider = true}) {
+    return Column(
+      children: [
+        ListTile(
+          leading: Container(
+            width: 34,
+            height: 34,
+            decoration: BoxDecoration(
+              color: color.withValues(alpha: 0.16),
+              borderRadius: BorderRadius.circular(9),
+            ),
+            child: Icon(icon, color: color, size: 20),
+          ),
+          title: Text(label, style: const TextStyle(fontWeight: FontWeight.w500)),
+          trailing: const Icon(Icons.chevron_right_rounded,
+              color: AppColors.textMuted),
+          onTap: onTap,
+        ),
+        if (divider) const Divider(indent: 62),
+      ],
+    );
+  }
+}
+
+class _NetworkFormScreen extends StatefulWidget {
+  final NetworkProtocol protocol;
+  final String title;
+  final int defaultPort;
+
+  const _NetworkFormScreen({
+    required this.protocol,
+    required this.title,
+    required this.defaultPort,
+  });
+
+  @override
+  State<_NetworkFormScreen> createState() => _NetworkFormScreenState();
+}
+
+class _NetworkFormScreenState extends State<_NetworkFormScreen> {
+  static const _uuid = Uuid();
+  final _nameCtrl = TextEditingController();
+  final _urlCtrl = TextEditingController();
+  final _userCtrl = TextEditingController();
+  final _passCtrl = TextEditingController();
+  final _tokenCtrl = TextEditingController();
+  late final TextEditingController _portCtrl;
+  final _pathCtrl = TextEditingController();
+
+  @override
+  void initState() {
+    super.initState();
+    _portCtrl = TextEditingController(text: '${widget.defaultPort}');
+  }
+
+  @override
+  void dispose() {
+    _nameCtrl.dispose();
+    _urlCtrl.dispose();
+    _userCtrl.dispose();
+    _passCtrl.dispose();
+    _tokenCtrl.dispose();
+    _portCtrl.dispose();
+    _pathCtrl.dispose();
+    super.dispose();
+  }
+
+  Future<void> _connect() async {
+    if (_urlCtrl.text.trim().isEmpty) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Please enter a server host or URL.')),
+      );
+      return;
+    }
+    await context.read<LibraryProvider>().addNetworkSource(
+          NetworkSource(
+            id: _uuid.v4(),
+            name: _nameCtrl.text.trim().isEmpty
+                ? widget.title
+                : _nameCtrl.text.trim(),
+            protocol: widget.protocol,
+            host: _urlCtrl.text.trim(),
+            port: int.tryParse(_portCtrl.text.trim()) ?? widget.defaultPort,
+            username: _userCtrl.text.trim(),
+            password: _passCtrl.text,
+            token: _tokenCtrl.text.trim(),
+            basePath: _pathCtrl.text.trim(),
+          ),
+        );
+    if (!mounted) return;
+    Navigator.of(context).pop();
+    Navigator.of(context).pop();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final isMediaServer = widget.protocol == NetworkProtocol.plex ||
+        widget.protocol == NetworkProtocol.emby ||
+        widget.protocol == NetworkProtocol.jellyfin;
+
+    return Scaffold(
+      backgroundColor: AppColors.background,
+      appBar: AppBar(
+        title: Text(widget.title),
+        actions: [
+          TextButton(
+            onPressed: _connect,
+            child: const Text('Connect',
+                style: TextStyle(fontWeight: FontWeight.w700, fontSize: 16)),
+          ),
+        ],
+      ),
+      body: ListView(
+        padding: const EdgeInsets.all(16),
+        children: [
+          Container(
+            padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 6),
+            decoration: BoxDecoration(
+              color: AppColors.surface,
+              borderRadius: BorderRadius.circular(18),
+            ),
+            child: Column(
+              children: [
+                _fieldRow('Name', _nameCtrl, 'My${widget.protocol.name.toUpperCase()} (Optional)'),
+                const Divider(),
+                Padding(
+                  padding: const EdgeInsets.symmetric(vertical: 14),
+                  child: Row(
+                    children: [
+                      const SizedBox(
+                        width: 100,
+                        child: Text('Protocol', style: TextStyle(fontSize: 15)),
+                      ),
+                      Text(
+                        widget.protocol.name.toUpperCase(),
+                        style: const TextStyle(
+                            color: AppColors.textSecondary, fontSize: 15),
+                      ),
+                    ],
+                  ),
+                ),
+                const Divider(),
+                _fieldRow('URL', _urlCtrl, '192.168.1.13 or local-server'),
+                const Divider(),
+                if (isMediaServer)
+                  _fieldRow('API Token', _tokenCtrl, 'X-Plex-Token / API Key')
+                else ...[
+                  _fieldRow('Username', _userCtrl, 'Required or Guest'),
+                  const Divider(),
+                  _fieldRow('Password', _passCtrl, 'Required', obscure: true),
+                  const Divider(),
+                  _fieldRow('Share Path', _pathCtrl, '/Movies (Optional)'),
+                ],
+                const Divider(),
+                _fieldRow('Port', _portCtrl, '${widget.defaultPort}',
+                    keyboardType: TextInputType.number),
+              ],
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _fieldRow(
+    String label,
+    TextEditingController ctrl,
+    String hint, {
+    bool obscure = false,
+    TextInputType? keyboardType,
+  }) {
+    return Row(
+      children: [
+        SizedBox(
+          width: 100,
+          child: Text(label, style: const TextStyle(fontSize: 15)),
+        ),
+        Expanded(
+          child: TextField(
+            controller: ctrl,
+            obscureText: obscure,
+            keyboardType: keyboardType,
+            decoration: InputDecoration(
+              hintText: hint,
+              filled: false,
+              border: InputBorder.none,
+              enabledBorder: InputBorder.none,
+              focusedBorder: InputBorder.none,
+            ),
+          ),
+        ),
+      ],
+    );
+  }
+}
+
+class _CloudFormScreen extends StatefulWidget {
+  final CloudProviderType provider;
+  final String title;
+
+  const _CloudFormScreen({required this.provider, required this.title});
+
+  @override
+  State<_CloudFormScreen> createState() => _CloudFormScreenState();
+}
+
+class _CloudFormScreenState extends State<_CloudFormScreen> {
+  static const _uuid = Uuid();
+  final _nameCtrl = TextEditingController();
+  final _emailCtrl = TextEditingController();
+  final _tokenCtrl = TextEditingController();
+  final _urlCtrl = TextEditingController();
+
+  @override
+  void dispose() {
+    _nameCtrl.dispose();
+    _emailCtrl.dispose();
+    _tokenCtrl.dispose();
+    _urlCtrl.dispose();
+    super.dispose();
+  }
+
+  Future<void> _connect() async {
+    await context.read<LibraryProvider>().addCloudConnection(
+          CloudConnection(
+            id: _uuid.v4(),
+            name: _nameCtrl.text.trim().isEmpty
+                ? widget.title
+                : _nameCtrl.text.trim(),
+            provider: widget.provider,
+            accountEmail: _emailCtrl.text.trim(),
+            accessToken: _tokenCtrl.text.trim(),
+            endpointUrl: _urlCtrl.text.trim(),
+            connectedAt: DateTime.now(),
+          ),
+        );
+    if (!mounted) return;
+    Navigator.of(context).pop();
+    Navigator.of(context).pop();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Scaffold(
+      backgroundColor: AppColors.background,
+      appBar: AppBar(
+        title: Text(widget.title),
+        actions: [
+          TextButton(
+            onPressed: _connect,
+            child: const Text('Connect',
+                style: TextStyle(fontWeight: FontWeight.w700, fontSize: 16)),
+          ),
+        ],
+      ),
+      body: ListView(
+        padding: const EdgeInsets.all(16),
+        children: [
+          Container(
+            padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 6),
+            decoration: BoxDecoration(
+              color: AppColors.surface,
+              borderRadius: BorderRadius.circular(18),
+            ),
+            child: Column(
+              children: [
+                TextField(
+                  controller: _nameCtrl,
+                  decoration: InputDecoration(
+                    labelText: 'Name',
+                    hintText: '${widget.title} Account',
+                    filled: false,
+                    border: InputBorder.none,
+                    enabledBorder: InputBorder.none,
+                    focusedBorder: InputBorder.none,
+                  ),
+                ),
+                const Divider(),
+                TextField(
+                  controller: _emailCtrl,
+                  decoration: const InputDecoration(
+                    labelText: 'Email',
+                    hintText: 'Account email (optional)',
+                    filled: false,
+                    border: InputBorder.none,
+                    enabledBorder: InputBorder.none,
+                    focusedBorder: InputBorder.none,
+                  ),
+                ),
+                const Divider(),
+                TextField(
+                  controller: _tokenCtrl,
+                  decoration: const InputDecoration(
+                    labelText: 'Access Token',
+                    hintText: 'OAuth Bearer token (for Dropbox/Box)',
+                    filled: false,
+                    border: InputBorder.none,
+                    enabledBorder: InputBorder.none,
+                    focusedBorder: InputBorder.none,
+                  ),
+                ),
+                const Divider(),
+                TextField(
+                  controller: _urlCtrl,
+                  decoration: const InputDecoration(
+                    labelText: 'Share / WebDAV URL',
+                    hintText: 'Direct file or WebDAV URL (optional)',
+                    filled: false,
+                    border: InputBorder.none,
+                    enabledBorder: InputBorder.none,
+                    focusedBorder: InputBorder.none,
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ],
+      ),
     );
   }
 }

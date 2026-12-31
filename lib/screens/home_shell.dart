@@ -7,6 +7,7 @@ import '../widgets/mini_player_bar.dart';
 import '../widgets/pin_lock_dialog.dart';
 import 'browse_screen.dart';
 import 'music_screen.dart';
+import 'onboarding_screen.dart';
 import 'playlist_screen.dart';
 import 'settings_screen.dart';
 import 'videos_screen.dart';
@@ -66,6 +67,10 @@ class _HomeShellState extends State<HomeShell> {
         backgroundColor: AppColors.background,
         body: Center(child: CircularProgressIndicator()),
       );
+    }
+
+    if (!settingsProv.settings.hasCompletedOnboarding) {
+      return const OnboardingScreen();
     }
 
     if (!_unlocked &&

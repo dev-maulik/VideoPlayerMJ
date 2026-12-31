@@ -60,120 +60,148 @@ class _WifiTransferScreenState extends State<WifiTransferScreen> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      appBar: AppBar(title: const Text('Wi-Fi File Transfer')),
+      backgroundColor: AppColors.background,
+      appBar: AppBar(title: const Text('File Transfer')),
       body: Padding(
-        padding: const EdgeInsets.all(20),
+        padding: const EdgeInsets.all(22),
         child: Column(
           children: [
+            const SizedBox(height: 12),
+            // Phone -> Play -> Desktop Illustration matching reference
+            Row(
+              mainAxisAlignment: MainAxisAlignment.center,
+              children: [
+                Container(
+                  width: 56,
+                  height: 96,
+                  decoration: BoxDecoration(
+                    gradient: const LinearGradient(
+                      colors: [Color(0xFF93C5FD), Color(0xFF3B82F6)],
+                      begin: Alignment.topCenter,
+                      end: Alignment.bottomCenter,
+                    ),
+                    borderRadius: BorderRadius.circular(12),
+                    border: Border.all(color: Colors.white30, width: 2),
+                  ),
+                ),
+                const SizedBox(width: 12),
+                const Text('• • ', style: TextStyle(color: AppColors.textMuted)),
+                Container(
+                  width: 34,
+                  height: 34,
+                  decoration: const BoxDecoration(
+                    color: Colors.white,
+                    shape: BoxShape.circle,
+                  ),
+                  child: const Icon(Icons.play_arrow_rounded,
+                      color: AppColors.primaryBlue),
+                ),
+                const Text(' • •', style: TextStyle(color: AppColors.textMuted)),
+                const SizedBox(width: 12),
+                const Icon(Icons.desktop_mac_rounded,
+                    size: 92, color: Color(0xFF93C5FD)),
+              ],
+            ),
+            const SizedBox(height: 28),
+
+            const Align(
+              alignment: Alignment.centerLeft,
+              child: Text(
+                '1. Connect your computer to the same Wi-Fi Network.',
+                style: TextStyle(fontSize: 15, height: 1.4),
+              ),
+            ),
+            const SizedBox(height: 10),
+            const Align(
+              alignment: Alignment.centerLeft,
+              child: Text(
+                '2. Enter this Address in your web browser:',
+                style: TextStyle(fontSize: 15, height: 1.4),
+              ),
+            ),
+            const SizedBox(height: 12),
+
+            if (_starting)
+              const CircularProgressIndicator()
+            else if (_error != null)
+              Text(
+                'Could not start transfer server: $_error',
+                style: const TextStyle(color: AppColors.red),
+              )
+            else if (_url != null)
+              GestureDetector(
+                onTap: () {
+                  Clipboard.setData(ClipboardData(text: _url!));
+                  ScaffoldMessenger.of(context).showSnackBar(
+                    const SnackBar(content: Text('Transfer URL copied')),
+                  );
+                },
+                child: Text(
+                  '$_url/',
+                  style: const TextStyle(
+                    fontSize: 20,
+                    fontWeight: FontWeight.w700,
+                    color: AppColors.primaryBlue,
+                  ),
+                ),
+              ),
+
+            const SizedBox(height: 14),
+            const Align(
+              alignment: Alignment.centerLeft,
+              child: Text(
+                '3. Use the Upload button or drag & drop videos into the browser window.',
+                style: TextStyle(fontSize: 15, height: 1.4),
+              ),
+            ),
+            const SizedBox(height: 24),
+
             Container(
-              width: double.infinity,
-              padding: const EdgeInsets.all(24),
+              padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
               decoration: BoxDecoration(
                 color: AppColors.surface,
-                borderRadius: BorderRadius.circular(20),
-                border: Border.all(color: AppColors.border, width: 0.7),
+                borderRadius: BorderRadius.circular(14),
               ),
-              child: Column(
+              child: const Row(
                 children: [
-                  Container(
-                    width: 68,
-                    height: 68,
-                    decoration: BoxDecoration(
-                      color: AppColors.primaryBlue.withValues(alpha: 0.16),
-                      shape: BoxShape.circle,
-                    ),
-                    child: const Icon(
-                      Icons.wifi_tethering_rounded,
-                      size: 36,
-                      color: AppColors.primaryBlue,
+                  Icon(Icons.warning_amber_rounded,
+                      color: AppColors.textSecondary, size: 22),
+                  SizedBox(width: 12),
+                  Expanded(
+                    child: Text(
+                      "Don't close this screen to keep the connection stable.",
+                      style: TextStyle(
+                          color: AppColors.textSecondary, fontSize: 13.5),
                     ),
                   ),
-                  const SizedBox(height: 14),
-                  const Text(
-                    'Transfer Videos & Music Over Wi-Fi',
-                    textAlign: TextAlign.center,
-                    style: TextStyle(fontSize: 18, fontWeight: FontWeight.w700),
-                  ),
-                  const SizedBox(height: 8),
-                  const Text(
-                    'Open this address in any browser on the same Wi-Fi network to upload files directly into PlayAll:',
-                    textAlign: TextAlign.center,
-                    style: TextStyle(color: AppColors.textSecondary, fontSize: 13),
-                  ),
-                  const SizedBox(height: 18),
-                  if (_starting)
-                    const CircularProgressIndicator()
-                  else if (_error != null)
-                    Text(
-                      'Could not start transfer server: $_error',
-                      style: const TextStyle(color: AppColors.red),
-                    )
-                  else if (_url != null)
-                    Container(
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: 16,
-                        vertical: 12,
-                      ),
-                      decoration: BoxDecoration(
-                        color: AppColors.surfaceElevated,
-                        borderRadius: BorderRadius.circular(14),
-                        border: Border.all(color: AppColors.primaryBlue),
-                      ),
-                      child: Row(
-                        mainAxisAlignment: MainAxisAlignment.center,
-                        children: [
-                          Flexible(
-                            child: SelectableText(
-                              _url!,
-                              style: const TextStyle(
-                                fontSize: 16,
-                                fontWeight: FontWeight.w700,
-                                color: AppColors.primaryBlue,
-                              ),
-                            ),
-                          ),
-                          const SizedBox(width: 10),
-                          IconButton(
-                            onPressed: () {
-                              Clipboard.setData(ClipboardData(text: _url!));
-                              ScaffoldMessenger.of(context).showSnackBar(
-                                const SnackBar(content: Text('Transfer URL copied')),
-                              );
-                            },
-                            icon: const Icon(Icons.copy_rounded, size: 18),
-                          ),
-                        ],
-                      ),
-                    ),
                 ],
               ),
             ),
             const SizedBox(height: 20),
-            Align(
-              alignment: Alignment.centerLeft,
-              child: Text(
-                'Received Files (${_service.receivedFileNames.length})',
-                style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w700),
-              ),
-            ),
-            const SizedBox(height: 10),
+
             Expanded(
               child: _service.receivedFileNames.isEmpty
-                  ? const Center(
-                      child: Text(
-                        'Waiting for incoming uploads...\nKeep this screen open during transfer.',
-                        textAlign: TextAlign.center,
-                        style: TextStyle(color: AppColors.textSecondary),
-                      ),
-                    )
-                  : ListView.builder(
-                      itemCount: _service.receivedFileNames.length,
-                      itemBuilder: (context, idx) => ListTile(
-                        leading: const Icon(Icons.check_circle_rounded,
-                            color: AppColors.green),
-                        title: Text(_service.receivedFileNames[idx]),
-                        subtitle: const Text('Saved to PlayAll Library'),
-                      ),
+                  ? const SizedBox.shrink()
+                  : Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          'Received (${_service.receivedFileNames.length})',
+                          style: const TextStyle(
+                              fontSize: 15, fontWeight: FontWeight.w700),
+                        ),
+                        const SizedBox(height: 8),
+                        Expanded(
+                          child: ListView.builder(
+                            itemCount: _service.receivedFileNames.length,
+                            itemBuilder: (_, idx) => ListTile(
+                              leading: const Icon(Icons.check_circle_rounded,
+                                  color: AppColors.green),
+                              title: Text(_service.receivedFileNames[idx]),
+                            ),
+                          ),
+                        ),
+                      ],
                     ),
             ),
           ],

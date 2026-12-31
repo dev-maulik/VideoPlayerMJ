@@ -1,4 +1,5 @@
 import 'dart:convert';
+import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
 import 'package:url_launcher/url_launcher.dart';
@@ -20,14 +21,32 @@ class BrowseScreen extends StatefulWidget {
 
 class _BrowseScreenState extends State<BrowseScreen> {
   final _searchCtrl = TextEditingController();
+  final _searchFocus = FocusNode();
+  bool _isSearchFocused = false;
+
+  @override
+  void initState() {
+    super.initState();
+    _searchFocus.addListener(() {
+      if (mounted) {
+        setState(() => _isSearchFocused = _searchFocus.hasFocus);
+      }
+    });
+  }
 
   @override
   void dispose() {
     _searchCtrl.dispose();
+    _searchFocus.dispose();
     super.dispose();
   }
 
+  void _dismissSearch() {
+    _searchFocus.unfocus();
+  }
+
   void _openBuiltInBrowser(String initialInput, {bool preferPip = false}) {
+    _dismissSearch();
     Navigator.of(context).push(
       MaterialPageRoute<void>(
         builder: (_) => _InAppBrowserPage(
@@ -38,59 +57,13 @@ class _BrowseScreenState extends State<BrowseScreen> {
     );
   }
 
-  Future<void> _showUrlStreamModal({bool startInPip = false}) async {
-    final urlCtrl = TextEditingController();
-    final titleCtrl = TextEditingController();
-    final lib = context.read<LibraryProvider>();
-    final playerProv = context.read<PlayerProvider>();
-
-    final play = await showDialog<bool>(
-      context: context,
-      builder: (ctx) => AlertDialog(
-        title: Text(startInPip ? 'Play Stream in PiP' : 'URL Streaming'),
-        content: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            TextField(
-              controller: urlCtrl,
-              autofocus: true,
-              decoration: const InputDecoration(
-                hintText: 'https://... (.mp4, .m3u8, .mkv, .mp3)',
-              ),
-            ),
-            const SizedBox(height: 10),
-            TextField(
-              controller: titleCtrl,
-              decoration:
-                  const InputDecoration(hintText: 'Stream title (optional)'),
-            ),
-          ],
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(ctx, false),
-            child: const Text('Cancel'),
-          ),
-          ElevatedButton(
-            onPressed: () => Navigator.pop(ctx, true),
-            child: Text(startInPip ? 'Open PiP' : 'Stream Now'),
-          ),
-        ],
+  void _openNetworkStreamScreen({bool startInPip = false}) {
+    _dismissSearch();
+    Navigator.of(context).push(
+      MaterialPageRoute<void>(
+        builder: (_) => OpenNetworkStreamScreen(startInPip: startInPip),
       ),
     );
-
-    if (play == true && urlCtrl.text.trim().isNotEmpty) {
-      final item = await lib.addStreamUrl(
-        url: urlCtrl.text.trim(),
-        title: titleCtrl.text.trim(),
-      );
-      await playerProv.playMedia(item, startInPip: startInPip);
-      if (!startInPip && mounted) {
-        Navigator.of(context).push(
-          MaterialPageRoute<void>(builder: (_) => VideoPlayerScreen(item: item)),
-        );
-      }
-    }
   }
 
   @override
@@ -99,236 +72,383 @@ class _BrowseScreenState extends State<BrowseScreen> {
 
     return Scaffold(
       backgroundColor: AppColors.background,
+      resizeToAvoidBottomInset: false,
       body: SafeArea(
         bottom: false,
-        child: SingleChildScrollView(
-          padding: const EdgeInsets.fromLTRB(16, 14, 16, 120),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
+        child: GestureDetector(
+          onTap: _dismissSearch,
+          behavior: HitTestBehavior.translucent,
+          child: Stack(
             children: [
-              // Search or enter website bar
-              TextField(
-                controller: _searchCtrl,
-                textInputAction: TextInputAction.go,
-                onSubmitted: (val) {
-                  if (val.trim().isNotEmpty) _openBuiltInBrowser(val.trim());
-                },
-                decoration: InputDecoration(
-                  hintText: 'Search or enter website',
-                  prefixIcon: const Icon(Icons.search_rounded,
-                      color: AppColors.textSecondary),
-                  suffixIcon: IconButton(
-                    icon: const Icon(Icons.arrow_forward_rounded,
-                        color: AppColors.primaryBlue),
-                    onPressed: () {
-                      if (_searchCtrl.text.trim().isNotEmpty) {
-                        _openBuiltInBrowser(_searchCtrl.text.trim());
-                      }
-                    },
-                  ),
-                  filled: true,
-                  fillColor: AppColors.surface,
-                  border: OutlineInputBorder(
-                    borderRadius: BorderRadius.circular(18),
-                    borderSide:
-                        const BorderSide(color: AppColors.border, width: 0.7),
-                  ),
-                ),
-              ),
-              const SizedBox(height: 22),
-
-              // Quick Bookmarks Grid (Rumble, Google, Reddit)
-              Row(
-                mainAxisAlignment: MainAxisAlignment.spaceAround,
-                children: lib.browserBookmarks.take(4).map((bm) {
-                  return GestureDetector(
-                    onTap: () => _openBuiltInBrowser(bm.url),
-                    child: Column(
-                      children: [
-                        Container(
-                          width: 60,
-                          height: 60,
-                          decoration: BoxDecoration(
-                            color: Colors.white,
-                            borderRadius: BorderRadius.circular(16),
-                          ),
-                          alignment: Alignment.center,
-                          child: Text(
-                            bm.title.isNotEmpty
-                                ? bm.title[0].toUpperCase()
-                                : 'W',
-                            style: TextStyle(
-                              fontSize: 28,
-                              fontWeight: FontWeight.w900,
-                              color: Color(bm.badgeColor),
-                            ),
-                          ),
+              // Main page locked from scrolling whenever search is open
+              SingleChildScrollView(
+                physics: _isSearchFocused
+                    ? const NeverScrollableScrollPhysics()
+                    : const BouncingScrollPhysics(),
+                padding: const EdgeInsets.fromLTRB(16, 14, 16, 120),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    // Search or enter website bar
+                    TextField(
+                      controller: _searchCtrl,
+                      focusNode: _searchFocus,
+                      textInputAction: TextInputAction.go,
+                      onSubmitted: (val) {
+                        if (val.trim().isNotEmpty) {
+                          _openBuiltInBrowser(val.trim());
+                        }
+                      },
+                      decoration: InputDecoration(
+                        hintText: 'Search or enter website',
+                        prefixIcon: const Icon(Icons.search_rounded,
+                            color: AppColors.textSecondary),
+                        suffixIcon: _isSearchFocused
+                            ? TextButton(
+                                onPressed: _dismissSearch,
+                                child: const Text('Done'),
+                              )
+                            : IconButton(
+                                icon: const Icon(Icons.arrow_forward_rounded,
+                                    color: AppColors.primaryBlue),
+                                onPressed: () {
+                                  if (_searchCtrl.text.trim().isNotEmpty) {
+                                    _openBuiltInBrowser(
+                                        _searchCtrl.text.trim());
+                                  }
+                                },
+                              ),
+                        filled: true,
+                        fillColor: AppColors.surface,
+                        border: OutlineInputBorder(
+                          borderRadius: BorderRadius.circular(18),
+                          borderSide: const BorderSide(
+                              color: AppColors.border, width: 0.7),
                         ),
-                        const SizedBox(height: 8),
-                        Text(
-                          bm.title,
-                          style: const TextStyle(
-                            fontSize: 13,
-                            color: AppColors.textPrimary,
-                          ),
-                        ),
-                      ],
+                      ),
                     ),
-                  );
-                }).toList(),
-              ),
-              const SizedBox(height: 24),
+                    const SizedBox(height: 22),
 
-              // Red Banner: YouTube With PIP
-              GestureDetector(
-                onTap: () => _openBuiltInBrowser('https://m.youtube.com', preferPip: true),
-                onLongPress: () => _showUrlStreamModal(startInPip: true),
-                child: Container(
-                  width: double.infinity,
-                  padding: const EdgeInsets.all(20),
-                  decoration: BoxDecoration(
-                    gradient: AppColors.youtubePipGradient,
-                    borderRadius: BorderRadius.circular(20),
-                  ),
-                  child: Row(
-                    children: [
-                      const Expanded(
+                    // Quick Bookmarks Grid (Rumble, Google, Reddit)
+                    IgnorePointer(
+                      ignoring: _isSearchFocused,
+                      child: AnimatedOpacity(
+                        duration: const Duration(milliseconds: 160),
+                        opacity: _isSearchFocused ? 0.45 : 1.0,
                         child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
                           children: [
-                            Text(
-                              'Youtube With PIP',
-                              style: TextStyle(
-                                fontSize: 20,
-                                fontWeight: FontWeight.w800,
-                                color: Colors.white,
-                              ),
+                            Row(
+                              mainAxisAlignment: MainAxisAlignment.spaceAround,
+                              children:
+                                  lib.browserBookmarks.take(4).map((bm) {
+                                return GestureDetector(
+                                  onTap: () => _openBuiltInBrowser(bm.url),
+                                  child: Column(
+                                    children: [
+                                      Container(
+                                        width: 60,
+                                        height: 60,
+                                        decoration: BoxDecoration(
+                                          color: Colors.white,
+                                          borderRadius:
+                                              BorderRadius.circular(16),
+                                        ),
+                                        alignment: Alignment.center,
+                                        child: Text(
+                                          bm.title.isNotEmpty
+                                              ? bm.title[0].toUpperCase()
+                                              : 'W',
+                                          style: TextStyle(
+                                            fontSize: 28,
+                                            fontWeight: FontWeight.w900,
+                                            color: Color(bm.badgeColor),
+                                          ),
+                                        ),
+                                      ),
+                                      const SizedBox(height: 8),
+                                      Text(
+                                        bm.title,
+                                        style: const TextStyle(
+                                          fontSize: 13,
+                                          color: AppColors.textPrimary,
+                                        ),
+                                      ),
+                                    ],
+                                  ),
+                                );
+                              }).toList(),
                             ),
-                            SizedBox(height: 8),
-                            Text(
-                              'Enjoy videos in a\nfloating window',
-                              style: TextStyle(
-                                fontSize: 14,
-                                color: Colors.white70,
-                                height: 1.3,
-                              ),
-                            ),
-                          ],
-                        ),
-                      ),
-                      Container(
-                        width: 68,
-                        height: 48,
-                        decoration: BoxDecoration(
-                          color: Colors.white,
-                          borderRadius: BorderRadius.circular(14),
-                          boxShadow: [
-                            BoxShadow(
-                              color: Colors.black.withValues(alpha: 0.25),
-                              blurRadius: 12,
-                            ),
-                          ],
-                        ),
-                        child: const Icon(
-                          Icons.play_arrow_rounded,
-                          color: Color(0xFFB92B27),
-                          size: 34,
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-              ),
-              const SizedBox(height: 16),
+                            const SizedBox(height: 24),
 
-              // Side-by-side: Video To Mp3 | URL Streaming
-              Row(
-                children: [
-                  Expanded(
-                    child: GestureDetector(
-                      onTap: () => Navigator.of(context).push(
-                        MaterialPageRoute<void>(
-                          builder: (_) => const VideoToMp3Screen(),
-                        ),
-                      ),
-                      child: Container(
-                        height: 174,
-                        padding: const EdgeInsets.all(18),
-                        decoration: BoxDecoration(
-                          gradient: AppColors.videoToMp3Gradient,
-                          borderRadius: BorderRadius.circular(20),
-                        ),
-                        child: const Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Icon(Icons.library_music_rounded,
-                                color: Colors.white, size: 36),
-                            Spacer(),
-                            Text(
-                              'Video To Mp3',
-                              style: TextStyle(
-                                fontSize: 17,
-                                fontWeight: FontWeight.w800,
-                                color: Colors.white,
+                            // Red Banner: YouTube With PIP
+                            GestureDetector(
+                              onTap: () => _openBuiltInBrowser(
+                                  'https://m.youtube.com',
+                                  preferPip: true),
+                              child: Container(
+                                width: double.infinity,
+                                padding: const EdgeInsets.all(20),
+                                decoration: BoxDecoration(
+                                  gradient: AppColors.youtubePipGradient,
+                                  borderRadius: BorderRadius.circular(20),
+                                ),
+                                child: Row(
+                                  children: [
+                                    const Expanded(
+                                      child: Column(
+                                        crossAxisAlignment:
+                                            CrossAxisAlignment.start,
+                                        children: [
+                                          Text(
+                                            'Youtube With PIP',
+                                            style: TextStyle(
+                                              fontSize: 20,
+                                              fontWeight: FontWeight.w800,
+                                              color: Colors.white,
+                                            ),
+                                          ),
+                                          SizedBox(height: 8),
+                                          Text(
+                                            'Enjoy videos in a\nfloating window',
+                                            style: TextStyle(
+                                              fontSize: 14,
+                                              color: Colors.white70,
+                                              height: 1.3,
+                                            ),
+                                          ),
+                                        ],
+                                      ),
+                                    ),
+                                    Container(
+                                      width: 68,
+                                      height: 48,
+                                      decoration: BoxDecoration(
+                                        color: Colors.white,
+                                        borderRadius: BorderRadius.circular(14),
+                                        boxShadow: [
+                                          BoxShadow(
+                                            color: Colors.black
+                                                .withValues(alpha: 0.25),
+                                            blurRadius: 12,
+                                          ),
+                                        ],
+                                      ),
+                                      child: const Icon(
+                                        Icons.play_arrow_rounded,
+                                        color: Color(0xFFB92B27),
+                                        size: 34,
+                                      ),
+                                    ),
+                                  ],
+                                ),
                               ),
                             ),
-                            SizedBox(height: 6),
-                            Text(
-                              'Convert videos into\naudio instantly',
-                              style: TextStyle(
-                                fontSize: 12.5,
-                                color: Colors.white70,
-                                height: 1.25,
-                              ),
+                            const SizedBox(height: 16),
+
+                            // Side-by-side: Video To Mp3 | URL Streaming
+                            Row(
+                              children: [
+                                Expanded(
+                                  child: GestureDetector(
+                                    onTap: () => Navigator.of(context).push(
+                                      MaterialPageRoute<void>(
+                                        builder: (_) =>
+                                            const VideoToMp3Screen(),
+                                      ),
+                                    ),
+                                    child: Container(
+                                      height: 174,
+                                      padding: const EdgeInsets.all(18),
+                                      decoration: BoxDecoration(
+                                        gradient:
+                                            AppColors.videoToMp3Gradient,
+                                        borderRadius:
+                                            BorderRadius.circular(20),
+                                      ),
+                                      child: const Column(
+                                        crossAxisAlignment:
+                                            CrossAxisAlignment.start,
+                                        children: [
+                                          Icon(Icons.library_music_rounded,
+                                              color: Colors.white, size: 36),
+                                          Spacer(),
+                                          Text(
+                                            'Video To Mp3',
+                                            style: TextStyle(
+                                              fontSize: 17,
+                                              fontWeight: FontWeight.w800,
+                                              color: Colors.white,
+                                            ),
+                                          ),
+                                          SizedBox(height: 6),
+                                          Text(
+                                            'Convert videos into\naudio instantly',
+                                            style: TextStyle(
+                                              fontSize: 12.5,
+                                              color: Colors.white70,
+                                              height: 1.25,
+                                            ),
+                                          ),
+                                        ],
+                                      ),
+                                    ),
+                                  ),
+                                ),
+                                const SizedBox(width: 14),
+                                Expanded(
+                                  child: GestureDetector(
+                                    onTap: () => _openNetworkStreamScreen(),
+                                    child: Container(
+                                      height: 174,
+                                      padding: const EdgeInsets.all(18),
+                                      decoration: BoxDecoration(
+                                        gradient:
+                                            AppColors.urlStreamingGradient,
+                                        borderRadius:
+                                            BorderRadius.circular(20),
+                                      ),
+                                      child: const Column(
+                                        crossAxisAlignment:
+                                            CrossAxisAlignment.start,
+                                        children: [
+                                          Icon(Icons.sensors_rounded,
+                                              color: Colors.white, size: 36),
+                                          Spacer(),
+                                          Text(
+                                            'URL Streaming',
+                                            style: TextStyle(
+                                              fontSize: 17,
+                                              fontWeight: FontWeight.w800,
+                                              color: Colors.white,
+                                            ),
+                                          ),
+                                          SizedBox(height: 6),
+                                          Text(
+                                            'Stream videos\ndirectly from any link',
+                                            style: TextStyle(
+                                              fontSize: 12.5,
+                                              color: Colors.white70,
+                                              height: 1.25,
+                                            ),
+                                          ),
+                                        ],
+                                      ),
+                                    ),
+                                  ),
+                                ),
+                              ],
                             ),
                           ],
                         ),
                       ),
                     ),
-                  ),
-                  const SizedBox(width: 14),
-                  Expanded(
-                    child: GestureDetector(
-                      onTap: () => _showUrlStreamModal(startInPip: false),
-                      child: Container(
-                        height: 174,
-                        padding: const EdgeInsets.all(18),
-                        decoration: BoxDecoration(
-                          gradient: AppColors.urlStreamingGradient,
-                          borderRadius: BorderRadius.circular(20),
-                        ),
-                        child: const Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Icon(Icons.sensors_rounded,
-                                color: Colors.white, size: 36),
-                            Spacer(),
-                            Text(
-                              'URL Streaming',
-                              style: TextStyle(
-                                fontSize: 17,
-                                fontWeight: FontWeight.w800,
-                                color: Colors.white,
-                              ),
-                            ),
-                            SizedBox(height: 6),
-                            Text(
-                              'Stream videos\ndirectly from any link',
-                              style: TextStyle(
-                                fontSize: 12.5,
-                                color: Colors.white70,
-                                height: 1.25,
-                              ),
-                            ),
-                          ],
-                        ),
-                      ),
-                    ),
-                  ),
-                ],
+                  ],
+                ),
               ),
             ],
           ),
+        ),
+      ),
+    );
+  }
+}
+
+class OpenNetworkStreamScreen extends StatefulWidget {
+  final bool startInPip;
+
+  const OpenNetworkStreamScreen({super.key, this.startInPip = false});
+
+  @override
+  State<OpenNetworkStreamScreen> createState() =>
+      _OpenNetworkStreamScreenState();
+}
+
+class _OpenNetworkStreamScreenState extends State<OpenNetworkStreamScreen> {
+  final _urlCtrl = TextEditingController();
+
+  @override
+  void dispose() {
+    _urlCtrl.dispose();
+    super.dispose();
+  }
+
+  Future<void> _pasteClipboard() async {
+    final data = await Clipboard.getData(Clipboard.kTextPlain);
+    if (data?.text != null && data!.text!.trim().isNotEmpty) {
+      setState(() => _urlCtrl.text = data.text!.trim());
+    }
+  }
+
+  Future<void> _openStream() async {
+    final url = _urlCtrl.text.trim();
+    if (url.isEmpty) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Paste or enter a stream URL first.')),
+      );
+      return;
+    }
+    final lib = context.read<LibraryProvider>();
+    final playerProv = context.read<PlayerProvider>();
+    final item = await lib.addStreamUrl(url: url);
+    await playerProv.playMedia(item, startInPip: widget.startInPip);
+    if (!mounted) return;
+    if (widget.startInPip) {
+      Navigator.of(context).pop();
+    } else {
+      Navigator.of(context).push(
+        MaterialPageRoute<void>(builder: (_) => VideoPlayerScreen(item: item)),
+      );
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Scaffold(
+      backgroundColor: AppColors.background,
+      appBar: AppBar(title: const Text('Open Network Stream')),
+      body: Padding(
+        padding: const EdgeInsets.all(20),
+        child: Column(
+          children: [
+            const Text(
+              'Enter any HTTP, RTSP, RTMP, MMS, FTP or UDP/RTP\naddress to open the stream directly.',
+              textAlign: TextAlign.center,
+              style: TextStyle(color: AppColors.textSecondary, fontSize: 13.5),
+            ),
+            const SizedBox(height: 18),
+            TextField(
+              controller: _urlCtrl,
+              autofocus: true,
+              decoration: InputDecoration(
+                hintText: 'Paste or enter stream URL',
+                prefixIcon: const Icon(Icons.link_rounded),
+                suffixIcon: IconButton(
+                  tooltip: 'Paste from Clipboard',
+                  icon: const Icon(Icons.content_paste_rounded),
+                  onPressed: _pasteClipboard,
+                ),
+              ),
+            ),
+            const SizedBox(height: 18),
+            SizedBox(
+              width: double.infinity,
+              height: 52,
+              child: ElevatedButton(
+                style: ElevatedButton.styleFrom(
+                  backgroundColor: AppColors.primaryBlue,
+                  foregroundColor: Colors.white,
+                  shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(14),
+                  ),
+                ),
+                onPressed: _openStream,
+                child: const Text(
+                  'Open Network Stream',
+                  style: TextStyle(fontSize: 16, fontWeight: FontWeight.w700),
+                ),
+              ),
+            ),
+          ],
         ),
       ),
     );
@@ -472,7 +592,8 @@ class _InAppBrowserPageState extends State<_InAppBrowserPage> {
     _controller?.loadRequest(Uri.parse(normalized));
   }
 
-  Future<void> _playDetectedLink(SniffedMediaLink link, {bool pip = false}) async {
+  Future<void> _playDetectedLink(SniffedMediaLink link,
+      {bool pip = false}) async {
     final lib = context.read<LibraryProvider>();
     final playerProv = context.read<PlayerProvider>();
     final item = await lib.addStreamUrl(

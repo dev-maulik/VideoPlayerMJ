@@ -4,6 +4,7 @@ import '../models/media_item.dart';
 import '../providers/library_provider.dart';
 import '../providers/player_provider.dart';
 import '../providers/settings_provider.dart';
+import '../services/notification_service.dart';
 import '../theme/app_theme.dart';
 import '../utils/formatters.dart';
 import '../widgets/import_media_sheet.dart';
@@ -24,26 +25,38 @@ class VideosScreen extends StatefulWidget {
 }
 
 class _VideosScreenState extends State<VideosScreen> {
-  String? _selectedFolderId;
   String _searchQuery = '';
   bool _searching = false;
 
   Future<void> _openHiddenVault() async {
-    final settings = context.read<SettingsProvider>();
-    if (!settings.hasPin) {
-      final newPin = await PinLockDialog.showSetup(context);
-      if (newPin == null) return;
-      await settings.setPin(newPin);
-    } else {
-      final ok = await PinLockDialog.showVerify(
-        context,
-        verify: settings.verifyPin,
-        title: 'Private Vault',
-        subtitle: 'Enter your 4-digit PIN to view hidden videos',
+    final settingsProv = context.read<SettingsProvider>();
+    if (!settingsProv.hasPin) {
+      Navigator.of(context).push(
+        MaterialPageRoute<void>(builder: (_) => const VaultIntroScreen()),
       );
-      if (!ok) return;
+      return;
     }
+
+    if (settingsProv.settings.faceIdEnabled) {
+      final bioOk = await NotificationService.authenticateBiometrics(
+        reason: 'Unlock PlayAll Private Vault',
+      );
+      if (bioOk && mounted) {
+        Navigator.of(context).push(
+          MaterialPageRoute<void>(builder: (_) => const HiddenVaultScreen()),
+        );
+        return;
+      }
+    }
+
     if (!mounted) return;
+    final ok = await PinLockDialog.showVerify(
+      context,
+      verify: settingsProv.verifyPin,
+      title: 'Private Vault',
+      subtitle: 'Enter your passcode to view hidden videos',
+    );
+    if (!ok || !mounted) return;
     Navigator.of(context).push(
       MaterialPageRoute<void>(builder: (_) => const HiddenVaultScreen()),
     );
@@ -56,173 +69,40 @@ class _VideosScreenState extends State<VideosScreen> {
     );
   }
 
-  void _showVideoOptions(MediaItem item) {
-    final lib = context.read<LibraryProvider>();
-    showModalBottomSheet<void>(
-      context: context,
-      builder: (ctx) => SafeArea(
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            ListTile(
-              leading: const Icon(Icons.play_arrow_rounded, color: AppColors.primaryBlue),
-              title: const Text('Play Video'),
-              onTap: () {
-                Navigator.pop(ctx);
-                _playVideo(item, lib.visibleVideos);
-              },
-            ),
-            ListTile(
-              leading: Icon(
-                item.isFavorite ? Icons.favorite_rounded : Icons.favorite_border_rounded,
-                color: AppColors.pink,
-              ),
-              title: Text(item.isFavorite ? 'Remove from Favorites' : 'Add to Favorites'),
-              onTap: () {
-                lib.toggleFavorite(item.id);
-                Navigator.pop(ctx);
-              },
-            ),
-            ListTile(
-              leading: const Icon(Icons.playlist_add_rounded, color: AppColors.teal),
-              title: const Text('Add to Playlist'),
-              onTap: () {
-                Navigator.pop(ctx);
-                _pickPlaylistDialog(item);
-              },
-            ),
-            ListTile(
-              leading: const Icon(Icons.drive_file_move_outline, color: AppColors.orange),
-              title: const Text('Move to Folder'),
-              onTap: () {
-                Navigator.pop(ctx);
-                _pickFolderDialog(item);
-              },
-            ),
-            ListTile(
-              leading: const Icon(Icons.audiotrack_rounded, color: AppColors.primaryBlue),
-              title: const Text('Convert to MP3'),
-              onTap: () {
-                Navigator.pop(ctx);
-                Navigator.of(context).push(
-                  MaterialPageRoute<void>(
-                    builder: (_) => VideoToMp3Screen(initialVideo: item),
-                  ),
-                );
-              },
-            ),
-            ListTile(
-              leading: const Icon(Icons.visibility_off_rounded, color: AppColors.indigo),
-              title: const Text('Hide in Private Vault'),
-              onTap: () {
-                lib.toggleHidden(item.id);
-                Navigator.pop(ctx);
-              },
-            ),
-            ListTile(
-              leading: const Icon(Icons.delete_outline_rounded, color: AppColors.red),
-              title: const Text('Remove from Library', style: TextStyle(color: AppColors.red)),
-              onTap: () {
-                lib.deleteMediaItem(item.id);
-                Navigator.pop(ctx);
-              },
-            ),
-          ],
-        ),
-      ),
-    );
-  }
-
-  Future<void> _pickFolderDialog(MediaItem item) async {
-    final lib = context.read<LibraryProvider>();
-    await showDialog<void>(
-      context: context,
-      builder: (ctx) => SimpleDialog(
-        title: const Text('Move to Folder'),
-        children: lib.folders
-            .map(
-              (f) => SimpleDialogOption(
-                onPressed: () {
-                  lib.moveToFolder(item.id, f.id);
-                  Navigator.pop(ctx);
-                },
-                child: Row(
-                  children: [
-                    Icon(Icons.folder_rounded, color: Color(f.colorValue)),
-                    const SizedBox(width: 12),
-                    Text(f.name),
-                  ],
-                ),
-              ),
-            )
-            .toList(),
-      ),
-    );
-  }
-
-  Future<void> _pickPlaylistDialog(MediaItem item) async {
-    final lib = context.read<LibraryProvider>();
-    if (lib.playlists.isEmpty) {
-      await lib.createPlaylist('My Video Playlist');
-    }
-    if (!mounted) return;
-    await showDialog<void>(
-      context: context,
-      builder: (ctx) => SimpleDialog(
-        title: const Text('Add to Playlist'),
-        children: lib.playlists
-            .map(
-              (p) => SimpleDialogOption(
-                onPressed: () {
-                  lib.addToPlaylist(p.id, item.id);
-                  Navigator.pop(ctx);
-                  ScaffoldMessenger.of(context).showSnackBar(
-                    SnackBar(content: Text('Added to ${p.name}')),
-                  );
-                },
-                child: Row(
-                  children: [
-                    const Icon(Icons.playlist_play_rounded, color: AppColors.primaryBlue),
-                    const SizedBox(width: 12),
-                    Text(p.name),
-                  ],
-                ),
-              ),
-            )
-            .toList(),
-      ),
-    );
-  }
-
   @override
   Widget build(BuildContext context) {
     final lib = context.watch<LibraryProvider>();
     final settings = context.watch<SettingsProvider>().settings;
 
-    final allVideos = _selectedFolderId == null
-        ? lib.visibleVideos
-        : lib.videosInFolder(_selectedFolderId!);
-
     final videos = _searchQuery.trim().isEmpty
-        ? allVideos
-        : allVideos
-            .where((v) => v.title.toLowerCase().contains(_searchQuery.toLowerCase()))
+        ? lib.visibleVideos
+        : lib.visibleVideos
+            .where((v) =>
+                v.title.toLowerCase().contains(_searchQuery.toLowerCase()))
             .toList();
 
     return Scaffold(
       backgroundColor: AppColors.background,
       floatingActionButton: Padding(
         padding: const EdgeInsets.only(bottom: 84),
-        child: FloatingActionButton(
-          heroTag: 'videos_add_fab',
-          backgroundColor: AppColors.primaryBlue,
-          foregroundColor: Colors.white,
-          shape: const CircleBorder(),
-          onPressed: () => ImportMediaSheet.show(
-            context,
-            targetFolderId: _selectedFolderId,
+        child: GestureDetector(
+          onTap: () => ImportMediaSheet.show(context),
+          child: Container(
+            width: 56,
+            height: 56,
+            decoration: BoxDecoration(
+              gradient: AppColors.musicFabGradient,
+              borderRadius: BorderRadius.circular(18),
+              boxShadow: [
+                BoxShadow(
+                  color: AppColors.orange.withValues(alpha: 0.35),
+                  blurRadius: 16,
+                  offset: const Offset(0, 6),
+                ),
+              ],
+            ),
+            child: const Icon(Icons.add_rounded, color: Colors.white, size: 30),
           ),
-          child: const Icon(Icons.add_rounded, size: 28),
         ),
       ),
       body: SafeArea(
@@ -259,11 +139,13 @@ class _VideosScreenState extends State<VideosScreen> {
                     GestureDetector(
                       onTap: () => PremiumPaywallSheet.show(context),
                       child: Container(
-                        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 7),
+                        padding: const EdgeInsets.symmetric(
+                            horizontal: 14, vertical: 7),
                         decoration: BoxDecoration(
                           gradient: AppColors.proBadgeGradient,
                           borderRadius: BorderRadius.circular(20),
-                          border: Border.all(color: AppColors.goldBorder, width: 0.9),
+                          border: Border.all(
+                              color: AppColors.goldBorder, width: 0.9),
                         ),
                         child: Row(
                           mainAxisSize: MainAxisSize.min,
@@ -307,7 +189,7 @@ class _VideosScreenState extends State<VideosScreen> {
                 ),
               ),
 
-            // Quick Action Chips (Hide Videos | IPTV | Network | Wi-Fi | Cloud)
+            // Quick Action Chips
             SliverToBoxAdapter(
               child: SizedBox(
                 height: 44,
@@ -326,7 +208,8 @@ class _VideosScreenState extends State<VideosScreen> {
                       iconColor: AppColors.green,
                       label: 'IPTV',
                       onTap: () => Navigator.of(context).push(
-                        MaterialPageRoute<void>(builder: (_) => const IptvScreen()),
+                        MaterialPageRoute<void>(
+                            builder: (_) => const IptvScreen()),
                       ),
                     ),
                     _QuickActionChip(
@@ -335,7 +218,8 @@ class _VideosScreenState extends State<VideosScreen> {
                       label: 'Network',
                       onTap: () => Navigator.of(context).push(
                         MaterialPageRoute<void>(
-                          builder: (_) => const NetworkCloudScreen(initialTab: 0),
+                          builder: (_) =>
+                              const NetworkCloudScreen(initialTab: 0),
                         ),
                       ),
                     ),
@@ -355,7 +239,8 @@ class _VideosScreenState extends State<VideosScreen> {
                       label: 'Cloud',
                       onTap: () => Navigator.of(context).push(
                         MaterialPageRoute<void>(
-                          builder: (_) => const NetworkCloudScreen(initialTab: 1),
+                          builder: (_) =>
+                              const NetworkCloudScreen(initialTab: 1),
                         ),
                       ),
                     ),
@@ -370,43 +255,23 @@ class _VideosScreenState extends State<VideosScreen> {
                 padding: const EdgeInsets.fromLTRB(18, 20, 18, 12),
                 child: Row(
                   children: [
-                    GestureDetector(
-                      onTap: () => setState(() => _selectedFolderId = null),
-                      child: Row(
-                        children: [
-                          Text(
-                            _selectedFolderId == null
-                                ? 'Collection'
-                                : lib.folders
-                                    .firstWhere(
-                                      (f) => f.id == _selectedFolderId,
-                                      orElse: () => lib.folders.first,
-                                    )
-                                    .name,
-                            style: const TextStyle(
-                              fontSize: 19,
-                              fontWeight: FontWeight.w700,
-                              color: AppColors.textPrimary,
-                            ),
-                          ),
-                          const SizedBox(width: 4),
-                          const Icon(Icons.chevron_right_rounded,
-                              color: AppColors.textSecondary),
-                        ],
+                    const Text(
+                      'Collection',
+                      style: TextStyle(
+                        fontSize: 19,
+                        fontWeight: FontWeight.w700,
+                        color: AppColors.textPrimary,
                       ),
                     ),
-                    const Spacer(),
-                    if (_selectedFolderId != null)
-                      TextButton(
-                        onPressed: () => setState(() => _selectedFolderId = null),
-                        child: const Text('All Videos'),
-                      ),
+                    const SizedBox(width: 4),
+                    const Icon(Icons.chevron_right_rounded,
+                        color: AppColors.textSecondary),
                   ],
                 ),
               ),
             ),
 
-            // Folder Cards Row (matching screenshot Albums card)
+            // Folder Cards Row
             SliverToBoxAdapter(
               child: SizedBox(
                 height: 158,
@@ -451,23 +316,23 @@ class _VideosScreenState extends State<VideosScreen> {
 
                     final folder = lib.folders[idx];
                     final count = lib.countVideosInFolder(folder.id);
-                    final isSelected = _selectedFolderId == folder.id;
                     return GestureDetector(
-                      onTap: () => setState(() {
-                        _selectedFolderId = isSelected ? null : folder.id;
-                      }),
+                      onTap: () {
+                        Navigator.of(context).push(
+                          MaterialPageRoute<void>(
+                            builder: (_) =>
+                                FolderVideosScreen(folder: folder),
+                          ),
+                        );
+                      },
                       child: Container(
                         width: 132,
                         padding: const EdgeInsets.all(14),
                         decoration: BoxDecoration(
                           color: AppColors.surface,
                           borderRadius: BorderRadius.circular(18),
-                          border: Border.all(
-                            color: isSelected
-                                ? AppColors.primaryBlue
-                                : AppColors.border,
-                            width: isSelected ? 1.5 : 0.7,
-                          ),
+                          border:
+                              Border.all(color: AppColors.border, width: 0.7),
                         ),
                         child: Column(
                           mainAxisAlignment: MainAxisAlignment.center,
@@ -518,223 +383,378 @@ class _VideosScreenState extends State<VideosScreen> {
               ),
             ),
 
-            // Videos List Header
-            SliverToBoxAdapter(
-              child: Padding(
-                padding: const EdgeInsets.fromLTRB(18, 22, 18, 10),
-                child: Row(
-                  children: [
-                    Text(
-                      'Videos (${videos.length})',
-                      style: const TextStyle(
-                        fontSize: 17,
-                        fontWeight: FontWeight.w700,
-                      ),
-                    ),
-                    const Spacer(),
-                    TextButton.icon(
-                      onPressed: () => ImportMediaSheet.show(
-                        context,
-                        targetFolderId: _selectedFolderId,
-                      ),
-                      icon: const Icon(Icons.add_rounded, size: 18),
-                      label: const Text('Import'),
-                    ),
-                  ],
-                ),
-              ),
-            ),
-
             if (videos.isEmpty)
               SliverFillRemaining(
                 hasScrollBody: false,
                 child: Padding(
-                  padding: const EdgeInsets.fromLTRB(32, 20, 32, 120),
+                  padding: const EdgeInsets.fromLTRB(32, 24, 32, 120),
                   child: Column(
                     mainAxisAlignment: MainAxisAlignment.center,
                     children: [
-                      Container(
-                        width: 72,
-                        height: 72,
-                        decoration: BoxDecoration(
-                          color: AppColors.surface,
-                          borderRadius: BorderRadius.circular(20),
-                        ),
-                        child: const Icon(
-                          Icons.video_library_outlined,
-                          size: 36,
-                          color: AppColors.primaryBlue,
-                        ),
-                      ),
-                      const SizedBox(height: 14),
                       const Text(
-                        'No Videos Yet',
-                        style: TextStyle(
-                          fontSize: 17,
-                          fontWeight: FontWeight.w600,
-                        ),
-                      ),
-                      const SizedBox(height: 6),
-                      const Text(
-                        'Import MP4, MKV, AVI, MOV files from your device, transfer over Wi-Fi, or stream a URL.',
+                        'Add videos from Photos, Files, or Wi-Fi Transfer\nto start watching.',
                         textAlign: TextAlign.center,
                         style: TextStyle(
                           color: AppColors.textSecondary,
-                          fontSize: 13,
+                          fontSize: 15,
+                          height: 1.4,
                         ),
                       ),
                       const SizedBox(height: 16),
-                      ElevatedButton.icon(
-                        style: ElevatedButton.styleFrom(
-                          backgroundColor: AppColors.primaryBlue,
-                          foregroundColor: Colors.white,
-                          shape: const StadiumBorder(),
-                          padding: const EdgeInsets.symmetric(
-                            horizontal: 20,
-                            vertical: 12,
-                          ),
-                        ),
-                        onPressed: () => ImportMediaSheet.show(
-                          context,
-                          targetFolderId: _selectedFolderId,
-                        ),
-                        icon: const Icon(Icons.add_rounded),
-                        label: const Text('Import Videos'),
+                      CustomPaint(
+                        size: const Size(120, 120),
+                        painter: _CurvedArrowPainter(),
                       ),
                     ],
                   ),
                 ),
               )
-            else
+            else ...[
+              SliverToBoxAdapter(
+                child: Padding(
+                  padding: const EdgeInsets.fromLTRB(18, 22, 18, 10),
+                  child: Text(
+                    'All Videos (${videos.length})',
+                    style: const TextStyle(
+                        fontSize: 17, fontWeight: FontWeight.w700),
+                  ),
+                ),
+              ),
               SliverPadding(
                 padding: const EdgeInsets.fromLTRB(16, 0, 16, 120),
-                sliver: SliverList.separated(
+                sliver: SliverGrid.builder(
+                  gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
+                    crossAxisCount: 2,
+                    mainAxisSpacing: 14,
+                    crossAxisSpacing: 12,
+                    childAspectRatio: 1.15,
+                  ),
                   itemCount: videos.length,
-                  separatorBuilder: (_, _) => const SizedBox(height: 10),
-                  itemBuilder: (context, index) {
-                    final item = videos[index];
-                    final progress = item.durationMs > 0
-                        ? (item.positionMs / item.durationMs).clamp(0.0, 1.0)
-                        : 0.0;
-
-                    return InkWell(
-                      borderRadius: BorderRadius.circular(16),
+                  itemBuilder: (context, idx) {
+                    final item = videos[idx];
+                    return _VideoGridCard(
+                      item: item,
                       onTap: () => _playVideo(item, videos),
-                      child: Container(
-                        padding: const EdgeInsets.all(12),
-                        decoration: BoxDecoration(
-                          color: AppColors.surface,
-                          borderRadius: BorderRadius.circular(16),
-                          border: Border.all(color: AppColors.border, width: 0.6),
-                        ),
-                        child: Row(
-                          children: [
-                            Container(
-                              width: 82,
-                              height: 56,
-                              decoration: BoxDecoration(
-                                color: AppColors.surfaceElevated,
-                                borderRadius: BorderRadius.circular(10),
-                              ),
-                              child: Stack(
-                                alignment: Alignment.center,
-                                children: [
-                                  const Icon(
-                                    Icons.play_circle_filled_rounded,
-                                    color: AppColors.primaryBlue,
-                                    size: 30,
-                                  ),
-                                  if (item.extension.isNotEmpty)
-                                    Positioned(
-                                      bottom: 4,
-                                      right: 4,
-                                      child: Container(
-                                        padding: const EdgeInsets.symmetric(
-                                          horizontal: 5,
-                                          vertical: 1.5,
-                                        ),
-                                        decoration: BoxDecoration(
-                                          color: Colors.black.withValues(alpha: 0.7),
-                                          borderRadius: BorderRadius.circular(4),
-                                        ),
-                                        child: Text(
-                                          item.extension,
-                                          style: const TextStyle(
-                                            fontSize: 9,
-                                            fontWeight: FontWeight.w700,
-                                            color: Colors.white,
-                                          ),
-                                        ),
-                                      ),
-                                    ),
-                                ],
-                              ),
-                            ),
-                            const SizedBox(width: 12),
-                            Expanded(
-                              child: Column(
-                                crossAxisAlignment: CrossAxisAlignment.start,
-                                children: [
-                                  Text(
-                                    item.title,
-                                    maxLines: 1,
-                                    overflow: TextOverflow.ellipsis,
-                                    style: const TextStyle(
-                                      fontSize: 15,
-                                      fontWeight: FontWeight.w600,
-                                      color: AppColors.textPrimary,
-                                    ),
-                                  ),
-                                  const SizedBox(height: 4),
-                                  Text(
-                                    [
-                                      if (item.durationMs > 0)
-                                        Formatters.formatMs(item.durationMs),
-                                      if (item.fileSizeBytes > 0)
-                                        Formatters.formatBytes(item.fileSizeBytes),
-                                      item.sourceType.name.toUpperCase(),
-                                    ].join(' • '),
-                                    style: const TextStyle(
-                                      fontSize: 12,
-                                      color: AppColors.textSecondary,
-                                    ),
-                                  ),
-                                  if (progress > 0.01) ...[
-                                    const SizedBox(height: 6),
-                                    ClipRRect(
-                                      borderRadius: BorderRadius.circular(3),
-                                      child: LinearProgressIndicator(
-                                        value: progress,
-                                        minHeight: 3,
-                                        backgroundColor: Colors.white12,
-                                        valueColor: const AlwaysStoppedAnimation<Color>(
-                                          AppColors.primaryBlue,
-                                        ),
-                                      ),
-                                    ),
-                                  ],
-                                ],
-                              ),
-                            ),
-                            IconButton(
-                              onPressed: () => _showVideoOptions(item),
-                              icon: const Icon(
-                                Icons.more_vert_rounded,
-                                color: AppColors.textSecondary,
-                              ),
-                            ),
-                          ],
-                        ),
-                      ),
                     );
                   },
                 ),
               ),
+            ],
           ],
         ),
       ),
     );
   }
+}
+
+class FolderVideosScreen extends StatefulWidget {
+  final MediaFolder folder;
+
+  const FolderVideosScreen({super.key, required this.folder});
+
+  @override
+  State<FolderVideosScreen> createState() => _FolderVideosScreenState();
+}
+
+class _FolderVideosScreenState extends State<FolderVideosScreen> {
+  String _filter = 'All';
+  String _search = '';
+  bool _searching = false;
+
+  @override
+  Widget build(BuildContext context) {
+    final lib = context.watch<LibraryProvider>();
+    var items = lib.videosInFolder(widget.folder.id);
+    if (_filter == 'Favorites') {
+      items = items.where((i) => i.isFavorite).toList();
+    } else if (_filter == 'Recent') {
+      items = items.where((i) => i.lastPlayedAt != null).toList()
+        ..sort((a, b) => b.lastPlayedAt!.compareTo(a.lastPlayedAt!));
+    }
+    if (_search.trim().isNotEmpty) {
+      items = items
+          .where((i) => i.title.toLowerCase().contains(_search.toLowerCase()))
+          .toList();
+    }
+
+    return Scaffold(
+      appBar: AppBar(
+        title: Text(widget.folder.name),
+        actions: [
+          IconButton(
+            icon: Icon(_searching ? Icons.close_rounded : Icons.search_rounded),
+            onPressed: () => setState(() {
+              _searching = !_searching;
+              if (!_searching) _search = '';
+            }),
+          ),
+          IconButton(
+            icon: const Icon(Icons.add_rounded),
+            onPressed: () =>
+                ImportMediaSheet.show(context, targetFolderId: widget.folder.id),
+          ),
+        ],
+      ),
+      body: Column(
+        children: [
+          if (_searching)
+            Padding(
+              padding: const EdgeInsets.fromLTRB(16, 4, 16, 8),
+              child: TextField(
+                autofocus: true,
+                onChanged: (v) => setState(() => _search = v),
+                decoration: const InputDecoration(
+                  hintText: 'Search inside folder...',
+                  prefixIcon: Icon(Icons.search_rounded),
+                  isDense: true,
+                ),
+              ),
+            ),
+          SizedBox(
+            height: 40,
+            child: ListView(
+              scrollDirection: Axis.horizontal,
+              padding: const EdgeInsets.symmetric(horizontal: 16),
+              children: ['All', 'Recent', 'Favorites'].map((f) {
+                final active = _filter == f;
+                return Padding(
+                  padding: const EdgeInsets.only(right: 8),
+                  child: ChoiceChip(
+                    label: Text(f),
+                    selected: active,
+                    onSelected: (_) => setState(() => _filter = f),
+                  ),
+                );
+              }).toList(),
+            ),
+          ),
+          const SizedBox(height: 10),
+          Expanded(
+            child: items.isEmpty
+                ? const Center(
+                    child: Text('No videos in this folder yet.',
+                        style: TextStyle(color: AppColors.textSecondary)),
+                  )
+                : GridView.builder(
+                    padding: const EdgeInsets.all(16),
+                    gridDelegate:
+                        const SliverGridDelegateWithFixedCrossAxisCount(
+                      crossAxisCount: 2,
+                      mainAxisSpacing: 14,
+                      crossAxisSpacing: 12,
+                      childAspectRatio: 1.15,
+                    ),
+                    itemCount: items.length,
+                    itemBuilder: (context, idx) {
+                      final item = items[idx];
+                      return _VideoGridCard(
+                        item: item,
+                        onTap: () {
+                          context
+                              .read<PlayerProvider>()
+                              .playMedia(item, queue: items);
+                          Navigator.of(context).push(
+                            MaterialPageRoute<void>(
+                              builder: (_) => VideoPlayerScreen(item: item),
+                            ),
+                          );
+                        },
+                      );
+                    },
+                  ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _VideoGridCard extends StatelessWidget {
+  final MediaItem item;
+  final VoidCallback onTap;
+
+  const _VideoGridCard({required this.item, required this.onTap});
+
+  void _showMenu(BuildContext context) {
+    final lib = context.read<LibraryProvider>();
+    showModalBottomSheet<void>(
+      context: context,
+      builder: (ctx) => SafeArea(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            ListTile(
+              leading: Icon(
+                item.isFavorite
+                    ? Icons.favorite_rounded
+                    : Icons.favorite_border_rounded,
+                color: AppColors.pink,
+              ),
+              title: Text(
+                  item.isFavorite ? 'Remove Favorite' : 'Add to Favorites'),
+              onTap: () {
+                lib.toggleFavorite(item.id);
+                Navigator.pop(ctx);
+              },
+            ),
+            ListTile(
+              leading:
+                  const Icon(Icons.audiotrack_rounded, color: AppColors.primaryBlue),
+              title: const Text('Extract Audio'),
+              onTap: () {
+                Navigator.pop(ctx);
+                Navigator.of(context).push(
+                  MaterialPageRoute<void>(
+                    builder: (_) => VideoToMp3Screen(initialVideo: item),
+                  ),
+                );
+              },
+            ),
+            ListTile(
+              leading:
+                  const Icon(Icons.visibility_off_rounded, color: AppColors.indigo),
+              title: const Text('Hide in Private Vault'),
+              onTap: () {
+                lib.toggleHidden(item.id);
+                Navigator.pop(ctx);
+              },
+            ),
+            ListTile(
+              leading: const Icon(Icons.delete_outline, color: AppColors.red),
+              title: const Text('Delete', style: TextStyle(color: AppColors.red)),
+              onTap: () {
+                lib.deleteMediaItem(item.id);
+                Navigator.pop(ctx);
+              },
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return GestureDetector(
+      onTap: onTap,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Expanded(
+            child: Container(
+              width: double.infinity,
+              decoration: BoxDecoration(
+                color: AppColors.surfaceElevated,
+                borderRadius: BorderRadius.circular(14),
+                border: Border.all(color: AppColors.border, width: 0.6),
+              ),
+              child: Stack(
+                children: [
+                  const Center(
+                    child: Icon(
+                      Icons.play_circle_filled_rounded,
+                      size: 38,
+                      color: AppColors.primaryBlue,
+                    ),
+                  ),
+                  Positioned(
+                    bottom: 6,
+                    right: 6,
+                    child: Container(
+                      padding: const EdgeInsets.symmetric(
+                          horizontal: 6, vertical: 2),
+                      decoration: BoxDecoration(
+                        color: Colors.black.withValues(alpha: 0.72),
+                        borderRadius: BorderRadius.circular(6),
+                      ),
+                      child: Text(
+                        item.durationMs > 0
+                            ? Formatters.formatMs(item.durationMs)
+                            : (item.extension.isEmpty ? 'VIDEO' : item.extension),
+                        style: const TextStyle(
+                          fontSize: 10.5,
+                          fontWeight: FontWeight.w600,
+                          color: Colors.white,
+                        ),
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ),
+          const SizedBox(height: 6),
+          Row(
+            children: [
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      item.title,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: const TextStyle(
+                          fontSize: 13.5, fontWeight: FontWeight.w600),
+                    ),
+                    Text(
+                      Formatters.formatBytes(item.fileSizeBytes),
+                      style: const TextStyle(
+                          fontSize: 11.5, color: AppColors.textSecondary),
+                    ),
+                  ],
+                ),
+              ),
+              GestureDetector(
+                onTap: () => _showMenu(context),
+                child: const Icon(Icons.more_vert_rounded,
+                    size: 18, color: AppColors.textSecondary),
+              ),
+            ],
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _CurvedArrowPainter extends CustomPainter {
+  @override
+  void paint(Canvas canvas, Size size) {
+    final paint = Paint()
+      ..color = AppColors.textMuted
+      ..strokeWidth = 1.6
+      ..style = PaintingStyle.stroke
+      ..strokeCap = StrokeCap.round;
+
+    final path = Path()
+      ..moveTo(size.width * 0.3, 0)
+      ..cubicTo(
+        size.width * 0.25,
+        size.height * 0.55,
+        size.width * 0.55,
+        size.height * 0.45,
+        size.width * 0.45,
+        size.height * 0.35,
+      )
+      ..cubicTo(
+        size.width * 0.32,
+        size.height * 0.28,
+        size.width * 0.38,
+        size.height * 0.72,
+        size.width * 0.88,
+        size.height * 0.88,
+      );
+    canvas.drawPath(path, paint);
+
+    // Arrowhead
+    final tip = Offset(size.width * 0.88, size.height * 0.88);
+    canvas.drawLine(tip, tip + const Offset(-10, -2), paint);
+    canvas.drawLine(tip, tip + const Offset(-3, -10), paint);
+  }
+
+  @override
+  bool shouldRepaint(covariant CustomPainter oldDelegate) => false;
 }
 
 class _QuickActionChip extends StatelessWidget {

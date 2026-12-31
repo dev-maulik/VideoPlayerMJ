@@ -16,52 +16,41 @@ class PlaylistScreen extends StatefulWidget {
 }
 
 class _PlaylistScreenState extends State<PlaylistScreen> {
-  int _section = 0; // 0: Playlists, 1: Bookmarks, 2: History & Favorites
+  int _section = 0; // 0: Playlists, 1: Bookmarks, 2: Favorites & Recent
 
-  Future<void> _createPlaylistDialog() async {
+  Future<void> _createPlaylistFlow() async {
     final ctrl = TextEditingController();
-    MediaType kind = MediaType.video;
     final lib = context.read<LibraryProvider>();
 
-    final created = await showDialog<bool>(
+    final name = await showDialog<String>(
       context: context,
-      builder: (ctx) => StatefulBuilder(
-        builder: (ctx, setStateDialog) => AlertDialog(
-          title: const Text('New Playlist'),
-          content: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              TextField(
-                controller: ctrl,
-                autofocus: true,
-                decoration: const InputDecoration(hintText: 'Playlist name'),
-              ),
-              const SizedBox(height: 12),
-              SegmentedButton<MediaType>(
-                segments: const [
-                  ButtonSegment(value: MediaType.video, label: Text('Video')),
-                  ButtonSegment(value: MediaType.audio, label: Text('Music')),
-                ],
-                selected: {kind},
-                onSelectionChanged: (sel) => setStateDialog(() => kind = sel.first),
-              ),
-            ],
-          ),
-          actions: [
-            TextButton(
-              onPressed: () => Navigator.pop(ctx, false),
-              child: const Text('Cancel'),
-            ),
-            ElevatedButton(
-              onPressed: () => Navigator.pop(ctx, true),
-              child: const Text('Create'),
-            ),
-          ],
+      builder: (ctx) => AlertDialog(
+        title: const Text('New Playlist'),
+        content: TextField(
+          controller: ctrl,
+          autofocus: true,
+          decoration: const InputDecoration(hintText: 'Playlist name'),
         ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(ctx),
+            child: const Text('Cancel'),
+          ),
+          ElevatedButton(
+            onPressed: () => Navigator.pop(ctx, ctrl.text.trim()),
+            child: const Text('Create'),
+          ),
+        ],
       ),
     );
-    if (created == true && ctrl.text.trim().isNotEmpty) {
-      await lib.createPlaylist(ctrl.text.trim(), kind: kind);
+    if (name != null && name.isNotEmpty) {
+      final pl = await lib.createPlaylist(name);
+      if (!mounted) return;
+      Navigator.of(context).push(
+        MaterialPageRoute<void>(
+          builder: (_) => PlaylistDetailScreen(playlistId: pl.id),
+        ),
+      );
     }
   }
 
@@ -91,7 +80,7 @@ class _PlaylistScreenState extends State<PlaylistScreen> {
                 backgroundColor: AppColors.primaryBlue,
                 foregroundColor: Colors.white,
                 shape: const CircleBorder(),
-                onPressed: _createPlaylistDialog,
+                onPressed: _createPlaylistFlow,
                 child: const Icon(Icons.add_rounded, size: 28),
               ),
             )
@@ -177,18 +166,20 @@ class _PlaylistScreenState extends State<PlaylistScreen> {
               ),
               const SizedBox(height: 6),
               const Text(
-                'Create video or music playlists to organize your queue.',
+                'Create a playlist, then choose songs and videos to add.',
                 textAlign: TextAlign.center,
                 style: TextStyle(color: AppColors.textSecondary, fontSize: 13),
               ),
-              const SizedBox(height: 14),
+              const SizedBox(height: 16),
               ElevatedButton(
                 style: ElevatedButton.styleFrom(
                   backgroundColor: AppColors.primaryBlue,
                   foregroundColor: Colors.white,
                   shape: const StadiumBorder(),
+                  padding:
+                      const EdgeInsets.symmetric(horizontal: 24, vertical: 12),
                 ),
-                onPressed: _createPlaylistDialog,
+                onPressed: _createPlaylistFlow,
                 child: const Text('Create Playlist'),
               ),
             ],
@@ -204,64 +195,57 @@ class _PlaylistScreenState extends State<PlaylistScreen> {
       itemBuilder: (context, idx) {
         final pl = lib.playlists[idx];
         final items = lib.itemsForPlaylist(pl);
-        return ExpansionTile(
-          collapsedBackgroundColor: AppColors.surface,
-          backgroundColor: AppColors.surface,
-          shape: RoundedRectangleBorder(
+        return Container(
+          decoration: BoxDecoration(
+            color: AppColors.surface,
             borderRadius: BorderRadius.circular(16),
-            side: const BorderSide(color: AppColors.border, width: 0.6),
+            border: Border.all(color: AppColors.border, width: 0.6),
           ),
-          collapsedShape: RoundedRectangleBorder(
-            borderRadius: BorderRadius.circular(16),
-            side: const BorderSide(color: AppColors.border, width: 0.6),
-          ),
-          leading: Icon(
-            pl.kind == MediaType.audio
-                ? Icons.queue_music_rounded
-                : Icons.video_library_rounded,
-            color: AppColors.primaryBlue,
-          ),
-          title: Text(pl.name, style: const TextStyle(fontWeight: FontWeight.w600)),
-          subtitle: Text(
-            '${items.length} item(s) • ${pl.kind.name.toUpperCase()}',
-            style: const TextStyle(color: AppColors.textSecondary, fontSize: 12),
-          ),
-          trailing: Row(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              if (items.isNotEmpty)
-                IconButton(
-                  icon: const Icon(Icons.play_arrow_rounded, color: AppColors.primaryBlue),
-                  onPressed: () => _openItem(items.first, items),
-                ),
-              IconButton(
-                icon: const Icon(Icons.delete_outline, color: AppColors.textSecondary, size: 20),
-                onPressed: () => lib.deletePlaylist(pl.id),
+          child: ListTile(
+            leading: Container(
+              width: 46,
+              height: 46,
+              decoration: BoxDecoration(
+                color: AppColors.primaryBlue.withValues(alpha: 0.16),
+                borderRadius: BorderRadius.circular(12),
               ),
-            ],
-          ),
-          children: items.isEmpty
-              ? [
-                  const Padding(
-                    padding: EdgeInsets.all(14),
-                    child: Text(
-                      'Add videos or songs from their menu to fill this playlist.',
-                      style: TextStyle(color: AppColors.textSecondary, fontSize: 13),
-                    ),
+              child: const Icon(
+                Icons.playlist_play_rounded,
+                color: AppColors.primaryBlue,
+                size: 28,
+              ),
+            ),
+            title:
+                Text(pl.name, style: const TextStyle(fontWeight: FontWeight.w600)),
+            subtitle: Text(
+              '${items.length} item(s)',
+              style:
+                  const TextStyle(color: AppColors.textSecondary, fontSize: 12),
+            ),
+            trailing: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                if (items.isNotEmpty)
+                  IconButton(
+                    icon: const Icon(Icons.play_arrow_rounded,
+                        color: AppColors.primaryBlue),
+                    onPressed: () => _openItem(items.first, items),
                   ),
-                ]
-              : items
-                  .map(
-                    (item) => ListTile(
-                      title: Text(item.title, maxLines: 1, overflow: TextOverflow.ellipsis),
-                      trailing: IconButton(
-                        icon: const Icon(Icons.remove_circle_outline, size: 18),
-                        onPressed: () => lib.removeFromPlaylist(pl.id, item.id),
-                      ),
-                      onTap: () => _openItem(item, items),
-                    ),
-                  )
-                  .toList(),
+                IconButton(
+                  icon: const Icon(Icons.delete_outline,
+                      color: AppColors.textSecondary, size: 20),
+                  onPressed: () => lib.deletePlaylist(pl.id),
+                ),
+              ],
+            ),
+            onTap: () {
+              Navigator.of(context).push(
+                MaterialPageRoute<void>(
+                  builder: (_) => PlaylistDetailScreen(playlistId: pl.id),
+                ),
+              );
+            },
+          ),
         );
       },
     );
@@ -294,18 +278,23 @@ class _PlaylistScreenState extends State<PlaylistScreen> {
             border: Border.all(color: AppColors.border, width: 0.6),
           ),
           child: ListTile(
-            leading: const Icon(Icons.bookmark_rounded, color: AppColors.primaryBlue),
-            title: Text(bm.label, style: const TextStyle(fontWeight: FontWeight.w600)),
+            leading:
+                const Icon(Icons.bookmark_rounded, color: AppColors.primaryBlue),
+            title: Text(bm.label,
+                style: const TextStyle(fontWeight: FontWeight.w600)),
             subtitle: Text(
               '${bm.mediaTitle} • ${Formatters.formatMs(bm.positionMs)}',
-              style: const TextStyle(color: AppColors.textSecondary, fontSize: 12),
+              style:
+                  const TextStyle(color: AppColors.textSecondary, fontSize: 12),
             ),
             trailing: IconButton(
-              icon: const Icon(Icons.delete_outline, color: AppColors.textSecondary),
+              icon: const Icon(Icons.delete_outline,
+                  color: AppColors.textSecondary),
               onPressed: () => lib.deleteBookmark(bm.id),
             ),
             onTap: () async {
-              final media = lib.allItems.where((m) => m.id == bm.mediaId).firstOrNull;
+              final media =
+                  lib.allItems.where((m) => m.id == bm.mediaId).firstOrNull;
               if (media == null) return;
               final playerProv = context.read<PlayerProvider>();
               await playerProv.playMedia(media);
@@ -342,8 +331,10 @@ class _PlaylistScreenState extends State<PlaylistScreen> {
           )
         else
           ...favs.map((item) => ListTile(
-                leading: const Icon(Icons.favorite_rounded, color: AppColors.pink),
-                title: Text(item.title, maxLines: 1, overflow: TextOverflow.ellipsis),
+                leading:
+                    const Icon(Icons.favorite_rounded, color: AppColors.pink),
+                title: Text(item.title,
+                    maxLines: 1, overflow: TextOverflow.ellipsis),
                 onTap: () => _openItem(item, favs),
               )),
         const SizedBox(height: 12),
@@ -358,14 +349,320 @@ class _PlaylistScreenState extends State<PlaylistScreen> {
         else
           ...recents.map((item) => ListTile(
                 leading: const Icon(Icons.history_rounded, color: AppColors.teal),
-                title: Text(item.title, maxLines: 1, overflow: TextOverflow.ellipsis),
+                title: Text(item.title,
+                    maxLines: 1, overflow: TextOverflow.ellipsis),
                 subtitle: item.positionMs > 0
                     ? Text('Resume at ${Formatters.formatMs(item.positionMs)}',
-                        style: const TextStyle(color: AppColors.textSecondary, fontSize: 12))
+                        style: const TextStyle(
+                            color: AppColors.textSecondary, fontSize: 12))
                     : null,
                 onTap: () => _openItem(item, recents),
               )),
       ],
+    );
+  }
+}
+
+class PlaylistDetailScreen extends StatelessWidget {
+  final String playlistId;
+
+  const PlaylistDetailScreen({super.key, required this.playlistId});
+
+  void _showAddChoiceMenu(BuildContext context) {
+    showModalBottomSheet<void>(
+      context: context,
+      backgroundColor: AppColors.surfaceElevated,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(22)),
+      ),
+      builder: (ctx) => SafeArea(
+        child: Padding(
+          padding: const EdgeInsets.all(16),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              const Text(
+                'Add to Playlist',
+                style: TextStyle(fontSize: 17, fontWeight: FontWeight.w700),
+              ),
+              const SizedBox(height: 12),
+              ListTile(
+                leading: const Icon(Icons.music_note_rounded,
+                    color: AppColors.primaryBlue),
+                title: const Text('Songs'),
+                subtitle: const Text('Choose songs from your music library'),
+                trailing: const Icon(Icons.chevron_right_rounded),
+                onTap: () {
+                  Navigator.pop(ctx);
+                  Navigator.of(context).push(
+                    MaterialPageRoute<void>(
+                      builder: (_) => _MediaPickerScreen(
+                        playlistId: playlistId,
+                        mediaType: MediaType.audio,
+                      ),
+                    ),
+                  );
+                },
+              ),
+              const Divider(),
+              ListTile(
+                leading: const Icon(Icons.video_collection_rounded,
+                    color: AppColors.primaryBlue),
+                title: const Text('Videos'),
+                subtitle: const Text('Choose videos from your library'),
+                trailing: const Icon(Icons.chevron_right_rounded),
+                onTap: () {
+                  Navigator.pop(ctx);
+                  Navigator.of(context).push(
+                    MaterialPageRoute<void>(
+                      builder: (_) => _MediaPickerScreen(
+                        playlistId: playlistId,
+                        mediaType: MediaType.video,
+                      ),
+                    ),
+                  );
+                },
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final lib = context.watch<LibraryProvider>();
+    final playlist =
+        lib.playlists.where((p) => p.id == playlistId).firstOrNull;
+
+    if (playlist == null) {
+      return Scaffold(
+        appBar: AppBar(title: const Text('Playlist')),
+        body: const Center(child: Text('Playlist not found')),
+      );
+    }
+
+    final items = lib.itemsForPlaylist(playlist);
+
+    return Scaffold(
+      backgroundColor: AppColors.background,
+      appBar: AppBar(
+        title: Text(playlist.name),
+        actions: [
+          IconButton(
+            tooltip: 'Add Songs or Videos',
+            icon: const Icon(Icons.add_rounded, size: 28),
+            onPressed: () => _showAddChoiceMenu(context),
+          ),
+        ],
+      ),
+      body: items.isEmpty
+          ? Center(
+              child: Padding(
+                padding: const EdgeInsets.all(32),
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Container(
+                      width: 78,
+                      height: 78,
+                      decoration: BoxDecoration(
+                        color: AppColors.surface,
+                        borderRadius: BorderRadius.circular(22),
+                      ),
+                      child: const Icon(
+                        Icons.queue_music_rounded,
+                        size: 40,
+                        color: AppColors.green,
+                      ),
+                    ),
+                    const SizedBox(height: 18),
+                    const Text(
+                      'Add songs and videos to start\nbuilding your playlist.',
+                      textAlign: TextAlign.center,
+                      style: TextStyle(
+                        color: AppColors.textSecondary,
+                        fontSize: 15,
+                        height: 1.4,
+                      ),
+                    ),
+                    const SizedBox(height: 24),
+                    SizedBox(
+                      width: 190,
+                      height: 48,
+                      child: ElevatedButton(
+                        style: ElevatedButton.styleFrom(
+                          backgroundColor: AppColors.primaryBlue,
+                          foregroundColor: Colors.white,
+                          shape: const StadiumBorder(),
+                        ),
+                        onPressed: () => _showAddChoiceMenu(context),
+                        child: const Text(
+                          'Add',
+                          style: TextStyle(
+                              fontSize: 16, fontWeight: FontWeight.w700),
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            )
+          : ListView.separated(
+              padding: const EdgeInsets.all(16),
+              itemCount: items.length,
+              separatorBuilder: (_, _) => const SizedBox(height: 8),
+              itemBuilder: (context, idx) {
+                final item = items[idx];
+                return Container(
+                  decoration: BoxDecoration(
+                    color: AppColors.surface,
+                    borderRadius: BorderRadius.circular(14),
+                    border: Border.all(color: AppColors.border, width: 0.6),
+                  ),
+                  child: ListTile(
+                    leading: Icon(
+                      item.type == MediaType.audio
+                          ? Icons.music_note_rounded
+                          : Icons.play_circle_filled_rounded,
+                      color: AppColors.primaryBlue,
+                    ),
+                    title: Text(item.title,
+                        maxLines: 1, overflow: TextOverflow.ellipsis),
+                    subtitle: Text(
+                      item.type == MediaType.audio ? item.artist : item.extension,
+                      style: const TextStyle(
+                          color: AppColors.textSecondary, fontSize: 12),
+                    ),
+                    trailing: IconButton(
+                      icon: const Icon(Icons.remove_circle_outline, size: 20),
+                      onPressed: () =>
+                          lib.removeFromPlaylist(playlist.id, item.id),
+                    ),
+                    onTap: () {
+                      context.read<PlayerProvider>().playMedia(item, queue: items);
+                      Navigator.of(context).push(
+                        MaterialPageRoute<void>(
+                          builder: (_) => item.type == MediaType.audio
+                              ? const MusicPlayerScreen()
+                              : VideoPlayerScreen(item: item),
+                        ),
+                      );
+                    },
+                  ),
+                );
+              },
+            ),
+    );
+  }
+}
+
+class _MediaPickerScreen extends StatefulWidget {
+  final String playlistId;
+  final MediaType mediaType;
+
+  const _MediaPickerScreen({
+    required this.playlistId,
+    required this.mediaType,
+  });
+
+  @override
+  State<_MediaPickerScreen> createState() => _MediaPickerScreenState();
+}
+
+class _MediaPickerScreenState extends State<_MediaPickerScreen> {
+  final Set<String> _selectedIds = {};
+
+  @override
+  Widget build(BuildContext context) {
+    final lib = context.watch<LibraryProvider>();
+    final isAudio = widget.mediaType == MediaType.audio;
+    final pool = isAudio ? lib.musicTracks : lib.visibleVideos;
+
+    return Scaffold(
+      appBar: AppBar(
+        title: Text(isAudio ? 'Choose Songs' : 'Choose Videos'),
+        actions: [
+          TextButton(
+            onPressed: _selectedIds.isEmpty
+                ? null
+                : () async {
+                    for (final id in _selectedIds) {
+                      await lib.addToPlaylist(widget.playlistId, id);
+                    }
+                    if (context.mounted) Navigator.pop(context);
+                  },
+            child: Text(
+              'Add (${_selectedIds.length})',
+              style: const TextStyle(fontWeight: FontWeight.w700),
+            ),
+          ),
+        ],
+      ),
+      body: pool.isEmpty
+          ? Center(
+              child: Padding(
+                padding: const EdgeInsets.all(32),
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Icon(
+                      isAudio
+                          ? Icons.music_note_rounded
+                          : Icons.video_library_rounded,
+                      size: 52,
+                      color: AppColors.primaryBlue,
+                    ),
+                    const SizedBox(height: 12),
+                    Text(
+                      isAudio
+                          ? 'No Songs in Library Yet'
+                          : 'No Videos in Library Yet',
+                      style: const TextStyle(
+                          fontSize: 17, fontWeight: FontWeight.w600),
+                    ),
+                    const SizedBox(height: 14),
+                    ElevatedButton.icon(
+                      onPressed: () async {
+                        await lib.importFromFilePicker(
+                          forceType: isAudio ? MediaType.audio : MediaType.video,
+                        );
+                      },
+                      icon: const Icon(Icons.add_rounded),
+                      label: Text(isAudio ? 'Import Songs' : 'Import Videos'),
+                    ),
+                  ],
+                ),
+              ),
+            )
+          : ListView.builder(
+              itemCount: pool.length,
+              itemBuilder: (_, idx) {
+                final item = pool[idx];
+                final checked = _selectedIds.contains(item.id);
+                return CheckboxListTile(
+                  value: checked,
+                  activeColor: AppColors.primaryBlue,
+                  title: Text(item.title,
+                      maxLines: 1, overflow: TextOverflow.ellipsis),
+                  subtitle: Text(
+                    isAudio ? item.artist : Formatters.formatBytes(item.fileSizeBytes),
+                    style: const TextStyle(
+                        color: AppColors.textSecondary, fontSize: 12),
+                  ),
+                  onChanged: (val) {
+                    setState(() {
+                      if (val == true) {
+                        _selectedIds.add(item.id);
+                      } else {
+                        _selectedIds.remove(item.id);
+                      }
+                    });
+                  },
+                );
+              },
+            ),
     );
   }
 }

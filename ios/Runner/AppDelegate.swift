@@ -1,7 +1,9 @@
 import AVFoundation
 import AVKit
 import Flutter
+import LocalAuthentication
 import UIKit
+import UserNotifications
 
 @main
 @objc class AppDelegate: FlutterAppDelegate, FlutterImplicitEngineDelegate {
@@ -10,6 +12,7 @@ import UIKit
     didFinishLaunchingWithOptions launchOptions: [UIApplication.LaunchOptionsKey: Any]?
   ) -> Bool {
     configureAudioSession()
+    UNUserNotificationCenter.current().delegate = self
     return super.application(application, didFinishLaunchingWithOptions: launchOptions)
   }
 
@@ -50,10 +53,78 @@ import UIKit
             return
           }
           self?.extractAudio(inputPath: inputPath, outputPath: outputPath, result: result)
+        case "requestNotificationPermission":
+          self?.requestNotificationPermission(result: result)
+        case "scheduleAutomatedNotifications":
+          self?.scheduleAutomatedNotifications(result: result)
+        case "cancelAutomatedNotifications":
+          UNUserNotificationCenter.current().removeAllPendingNotificationRequests()
+          result(true)
+        case "authenticateBiometrics":
+          let reason = (call.arguments as? [String: Any])?["reason"] as? String ?? "Unlock PlayAll Private Vault"
+          self?.authenticateBiometrics(reason: reason, result: result)
         default:
           result(FlutterMethodNotImplemented)
         }
       }
+    }
+  }
+
+  private func requestNotificationPermission(result: @escaping FlutterResult) {
+    UNUserNotificationCenter.current().requestAuthorization(
+      options: [.alert, .badge, .sound]
+    ) { granted, _ in
+      DispatchQueue.main.async {
+        result(granted)
+      }
+    }
+  }
+
+  private func scheduleAutomatedNotifications(result: @escaping FlutterResult) {
+    let center = UNUserNotificationCenter.current()
+    center.removeAllPendingNotificationRequests()
+
+    // 1. Automated welcome / first reminder in 2 hours
+    let welcomeContent = UNMutableNotificationContent()
+    welcomeContent.title = "PlayAll — Ready to Watch"
+    welcomeContent.body = "Import your videos, music, or M3U playlists and enjoy smooth HD playback."
+    welcomeContent.sound = .default
+    let welcomeTrigger = UNTimeIntervalNotificationTrigger(timeInterval: 7200, repeats: false)
+    center.add(UNNotificationRequest(
+      identifier: "playall_welcome_reminder",
+      content: welcomeContent,
+      trigger: welcomeTrigger
+    ))
+
+    // 2. Daily evening entertainment reminder (8:00 PM local time)
+    var dailyDate = DateComponents()
+    dailyDate.hour = 20
+    dailyDate.minute = 0
+    let dailyContent = UNMutableNotificationContent()
+    dailyContent.title = "Movie & Music Time"
+    dailyContent.body = "Pick up right where you left off in PlayAll."
+    dailyContent.sound = .default
+    let dailyTrigger = UNCalendarNotificationTrigger(dateMatching: dailyDate, repeats: true)
+    center.add(UNNotificationRequest(
+      identifier: "playall_daily_evening",
+      content: dailyContent,
+      trigger: dailyTrigger
+    ))
+
+    result(true)
+  }
+
+  private func authenticateBiometrics(reason: String, result: @escaping FlutterResult) {
+    let context = LAContext()
+    var error: NSError?
+    if context.canEvaluatePolicy(.deviceOwnerAuthenticationWithBiometrics, error: &error) {
+      context.evaluatePolicy(.deviceOwnerAuthenticationWithBiometrics, localizedReason: reason) { success, _ in
+        DispatchQueue.main.async {
+          result(success)
+        }
+      }
+    } else {
+      result(false)
     }
   }
 

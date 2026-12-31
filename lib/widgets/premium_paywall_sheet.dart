@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
 import 'package:url_launcher/url_launcher.dart';
@@ -7,14 +8,21 @@ import '../services/iap_service.dart';
 import '../theme/app_theme.dart';
 
 class PremiumPaywallSheet extends StatefulWidget {
-  const PremiumPaywallSheet({super.key});
+  final bool delayCloseButton;
 
-  static Future<void> show(BuildContext context) {
+  const PremiumPaywallSheet({super.key, this.delayCloseButton = false});
+
+  static Future<void> show(
+    BuildContext context, {
+    bool delayCloseButton = false,
+  }) {
     return showModalBottomSheet<void>(
       context: context,
       isScrollControlled: true,
+      isDismissible: !delayCloseButton,
+      enableDrag: !delayCloseButton,
       backgroundColor: Colors.transparent,
-      builder: (_) => const PremiumPaywallSheet(),
+      builder: (_) => PremiumPaywallSheet(delayCloseButton: delayCloseButton),
     );
   }
 
@@ -25,6 +33,8 @@ class PremiumPaywallSheet extends StatefulWidget {
 class _PremiumPaywallSheetState extends State<PremiumPaywallSheet> {
   String _selectedPlan = 'Yearly';
   late final IapService _iapService;
+  bool _showCloseButton = true;
+  Timer? _closeDelayTimer;
 
   static const _fallbackPlans = [
     _PlanOption(
@@ -98,6 +108,12 @@ class _PremiumPaywallSheetState extends State<PremiumPaywallSheet> {
   @override
   void initState() {
     super.initState();
+    if (widget.delayCloseButton) {
+      _showCloseButton = false;
+      _closeDelayTimer = Timer(const Duration(seconds: 2), () {
+        if (mounted) setState(() => _showCloseButton = true);
+      });
+    }
     _iapService = IapService(
       onPlanActivated: (plan) async {
         if (!mounted) return;
@@ -125,6 +141,7 @@ class _PremiumPaywallSheetState extends State<PremiumPaywallSheet> {
 
   @override
   void dispose() {
+    _closeDelayTimer?.cancel();
     _iapService.removeListener(_onIapChange);
     _iapService.dispose();
     super.dispose();
@@ -141,41 +158,54 @@ class _PremiumPaywallSheetState extends State<PremiumPaywallSheet> {
     final isPro = settingsProv.settings.isPremium;
     final iap = _iapService.state;
 
-    return Container(
-      height: MediaQuery.of(context).size.height * 0.94,
-      decoration: const BoxDecoration(
-        gradient: LinearGradient(
-          colors: [Color(0xFF191D26), Color(0xFF0E1014)],
-          begin: Alignment.topCenter,
-          end: Alignment.bottomCenter,
+    return PopScope(
+      canPop: _showCloseButton,
+      child: Container(
+        height: widget.delayCloseButton
+            ? MediaQuery.of(context).size.height
+            : MediaQuery.of(context).size.height * 0.94,
+        decoration: BoxDecoration(
+          gradient: const LinearGradient(
+            colors: [Color(0xFF191D26), Color(0xFF0E1014)],
+            begin: Alignment.topCenter,
+            end: Alignment.bottomCenter,
+          ),
+          borderRadius: widget.delayCloseButton
+              ? BorderRadius.zero
+              : const BorderRadius.vertical(top: Radius.circular(28)),
         ),
-        borderRadius: BorderRadius.vertical(top: Radius.circular(28)),
-      ),
-      child: SafeArea(
-        top: false,
-        child: Column(
-          children: [
-            Padding(
-              padding: const EdgeInsets.fromLTRB(20, 14, 16, 0),
-              child: Row(
-                mainAxisAlignment: MainAxisAlignment.end,
-                children: [
-                  GestureDetector(
-                    onTap: () => Navigator.of(context).pop(),
-                    child: Container(
-                      width: 34,
-                      height: 34,
-                      decoration: BoxDecoration(
-                        color: Colors.white.withValues(alpha: 0.12),
-                        shape: BoxShape.circle,
+        child: SafeArea(
+          top: widget.delayCloseButton,
+          child: Column(
+            children: [
+              Padding(
+                padding: const EdgeInsets.fromLTRB(20, 14, 16, 0),
+                child: Row(
+                  mainAxisAlignment: MainAxisAlignment.end,
+                  children: [
+                    AnimatedOpacity(
+                      opacity: _showCloseButton ? 1.0 : 0.0,
+                      duration: const Duration(milliseconds: 250),
+                      child: IgnorePointer(
+                        ignoring: !_showCloseButton,
+                        child: GestureDetector(
+                          onTap: () => Navigator.of(context).pop(),
+                          child: Container(
+                            width: 34,
+                            height: 34,
+                            decoration: BoxDecoration(
+                              color: Colors.white.withValues(alpha: 0.12),
+                              shape: BoxShape.circle,
+                            ),
+                            child: const Icon(Icons.close_rounded,
+                                size: 18, color: Colors.white70),
+                          ),
+                        ),
                       ),
-                      child: const Icon(Icons.close_rounded,
-                          size: 18, color: Colors.white70),
                     ),
-                  ),
-                ],
+                  ],
+                ),
               ),
-            ),
 
             Expanded(
               child: SingleChildScrollView(
@@ -470,6 +500,7 @@ class _PremiumPaywallSheetState extends State<PremiumPaywallSheet> {
           ],
         ),
       ),
+    ),
     );
   }
 }

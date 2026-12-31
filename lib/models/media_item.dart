@@ -471,10 +471,15 @@ class BrowserBookmark {
 }
 
 class AppSettings {
+  final bool hasCompletedOnboarding;
+  final bool notificationsEnabled;
   final bool isPremium;
   final String? selectedPlan;
   final String? pinHash;
   final bool appLockEnabled;
+  final bool faceIdEnabled;
+  final String? recoveryQuestion;
+  final String? recoveryAnswerHash;
   final bool incognitoHistory;
   final String language;
 
@@ -509,10 +514,15 @@ class AppSettings {
   final bool autoLoadSubtitles;
 
   const AppSettings({
+    this.hasCompletedOnboarding = false,
+    this.notificationsEnabled = false,
     this.isPremium = false,
     this.selectedPlan,
     this.pinHash,
     this.appLockEnabled = false,
+    this.faceIdEnabled = false,
+    this.recoveryQuestion,
+    this.recoveryAnswerHash,
     this.incognitoHistory = false,
     this.language = 'English',
     this.defaultSpeed = 1.0,
@@ -547,11 +557,16 @@ class AppSettings {
   });
 
   AppSettings copyWith({
+    bool? hasCompletedOnboarding,
+    bool? notificationsEnabled,
     bool? isPremium,
     String? selectedPlan,
     String? pinHash,
     bool clearPin = false,
     bool? appLockEnabled,
+    bool? faceIdEnabled,
+    String? recoveryQuestion,
+    String? recoveryAnswerHash,
     bool? incognitoHistory,
     String? language,
     double? defaultSpeed,
@@ -576,10 +591,16 @@ class AppSettings {
     bool? autoLoadSubtitles,
   }) {
     return AppSettings(
+      hasCompletedOnboarding: hasCompletedOnboarding ?? this.hasCompletedOnboarding,
+      notificationsEnabled: notificationsEnabled ?? this.notificationsEnabled,
       isPremium: isPremium ?? this.isPremium,
       selectedPlan: selectedPlan ?? this.selectedPlan,
       pinHash: clearPin ? null : (pinHash ?? this.pinHash),
       appLockEnabled: appLockEnabled ?? this.appLockEnabled,
+      faceIdEnabled: faceIdEnabled ?? this.faceIdEnabled,
+      recoveryQuestion: clearPin ? null : (recoveryQuestion ?? this.recoveryQuestion),
+      recoveryAnswerHash:
+          clearPin ? null : (recoveryAnswerHash ?? this.recoveryAnswerHash),
       incognitoHistory: incognitoHistory ?? this.incognitoHistory,
       language: language ?? this.language,
       defaultSpeed: defaultSpeed ?? this.defaultSpeed,
@@ -606,10 +627,15 @@ class AppSettings {
   }
 
   Map<String, dynamic> toJson() => {
+        'hasCompletedOnboarding': hasCompletedOnboarding,
+        'notificationsEnabled': notificationsEnabled,
         'isPremium': isPremium,
         'selectedPlan': selectedPlan,
         'pinHash': pinHash,
         'appLockEnabled': appLockEnabled,
+        'faceIdEnabled': faceIdEnabled,
+        'recoveryQuestion': recoveryQuestion,
+        'recoveryAnswerHash': recoveryAnswerHash,
         'incognitoHistory': incognitoHistory,
         'language': language,
         'defaultSpeed': defaultSpeed,
@@ -635,10 +661,15 @@ class AppSettings {
       };
 
   factory AppSettings.fromJson(Map<String, dynamic> json) => AppSettings(
+        hasCompletedOnboarding: (json['hasCompletedOnboarding'] as bool?) ?? false,
+        notificationsEnabled: (json['notificationsEnabled'] as bool?) ?? false,
         isPremium: (json['isPremium'] as bool?) ?? false,
         selectedPlan: json['selectedPlan'] as String?,
         pinHash: json['pinHash'] as String?,
         appLockEnabled: (json['appLockEnabled'] as bool?) ?? false,
+        faceIdEnabled: (json['faceIdEnabled'] as bool?) ?? false,
+        recoveryQuestion: json['recoveryQuestion'] as String?,
+        recoveryAnswerHash: json['recoveryAnswerHash'] as String?,
         incognitoHistory: (json['incognitoHistory'] as bool?) ?? false,
         language: (json['language'] as String?) ?? 'English',
         defaultSpeed: (json['defaultSpeed'] as num?)?.toDouble() ?? 1.0,

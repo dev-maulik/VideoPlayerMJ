@@ -2,6 +2,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
 import '../models/media_item.dart';
 import '../providers/library_provider.dart';
+import '../screens/browse_screen.dart';
 import '../screens/network_cloud_screen.dart';
 import '../screens/wifi_transfer_screen.dart';
 import '../theme/app_theme.dart';
@@ -76,53 +77,6 @@ class ImportMediaSheet extends StatelessWidget {
     );
     if (name != null && name.isNotEmpty) {
       await lib.createFolder(name);
-      if (context.mounted) Navigator.of(context).pop();
-    }
-  }
-
-  Future<void> _showUrlStreamDialog(BuildContext context) async {
-    final urlCtrl = TextEditingController();
-    final titleCtrl = TextEditingController();
-    final lib = context.read<LibraryProvider>();
-
-    final confirmed = await showDialog<bool>(
-      context: context,
-      builder: (ctx) => AlertDialog(
-        title: const Text('Stream / Import URL'),
-        content: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            TextField(
-              controller: urlCtrl,
-              decoration: const InputDecoration(
-                hintText: 'https://example.com/video.mp4 or .m3u8',
-              ),
-            ),
-            const SizedBox(height: 10),
-            TextField(
-              controller: titleCtrl,
-              decoration: const InputDecoration(hintText: 'Title (optional)'),
-            ),
-          ],
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(ctx, false),
-            child: const Text('Cancel'),
-          ),
-          ElevatedButton(
-            onPressed: () => Navigator.pop(ctx, true),
-            child: const Text('Add Stream'),
-          ),
-        ],
-      ),
-    );
-
-    if (confirmed == true && urlCtrl.text.trim().isNotEmpty) {
-      await lib.addStreamUrl(
-        url: urlCtrl.text.trim(),
-        title: titleCtrl.text.trim(),
-      );
       if (context.mounted) Navigator.of(context).pop();
     }
   }
@@ -218,7 +172,14 @@ class ImportMediaSheet extends StatelessWidget {
                   icon: Icons.link_rounded,
                   iconColor: AppColors.teal,
                   label: 'Stream URL',
-                  onTap: () => _showUrlStreamDialog(context),
+                  onTap: () {
+                    Navigator.of(context).pop();
+                    Navigator.of(context).push(
+                      MaterialPageRoute<void>(
+                        builder: (_) => const OpenNetworkStreamScreen(),
+                      ),
+                    );
+                  },
                 ),
               ),
               const SizedBox(width: 10),
