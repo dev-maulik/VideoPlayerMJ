@@ -397,7 +397,7 @@ class _OpenNetworkStreamScreenState extends State<OpenNetworkStreamScreen> {
     if (widget.startInPip) {
       Navigator.of(context).pop();
     } else {
-      Navigator.of(context).push(
+      Navigator.of(context).pushReplacement(
         MaterialPageRoute<void>(builder: (_) => VideoPlayerScreen(item: item)),
       );
     }

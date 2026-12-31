@@ -20,6 +20,22 @@ class PhotoVideoAsset {
   });
 }
 
+class PickedPhotoVideo {
+  final String path;
+  final String title;
+  final int durationMs;
+  final int sizeBytes;
+  final String? thumbnailPath;
+
+  const PickedPhotoVideo({
+    required this.path,
+    required this.title,
+    required this.durationMs,
+    required this.sizeBytes,
+    this.thumbnailPath,
+  });
+}
+
 class PhotosFetchResult {
   final String status;
   final List<PhotoVideoAsset> videos;
@@ -72,11 +88,22 @@ class PhotosLibraryService {
     }
   }
 
-  static Future<List<String>> pickVideosFromPhotos() async {
+  static Future<List<PickedPhotoVideo>> pickVideosFromPhotos() async {
     if (kIsWeb || !Platform.isIOS) return [];
     try {
-      final list = await _channel.invokeListMethod<String>('pickFromPhotos');
-      return list ?? [];
+      final rawList = await _channel.invokeListMethod<dynamic>('pickFromPhotos');
+      if (rawList == null) return [];
+      return rawList.map((e) {
+        final m = Map<String, dynamic>.from(e as Map);
+        final thumb = (m['thumbnailPath'] as String?) ?? '';
+        return PickedPhotoVideo(
+          path: m['path'] as String,
+          title: (m['title'] as String?) ?? 'Video',
+          durationMs: (m['durationMs'] as num?)?.toInt() ?? 0,
+          sizeBytes: (m['sizeBytes'] as num?)?.toInt() ?? 0,
+          thumbnailPath: thumb.isNotEmpty ? thumb : null,
+        );
+      }).toList();
     } catch (_) {
       return [];
     }

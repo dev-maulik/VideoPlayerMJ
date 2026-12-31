@@ -88,12 +88,14 @@ class LibraryProvider extends ChangeNotifier {
       final result = await PhotosLibraryService.fetchAllVideos();
       _photosPermissionStatus = result.status;
 
-      if (result.videos.isNotEmpty) {
+      if (result.status == 'authorized' || result.status == 'limited') {
         final byUri = {for (final item in _items) item.pathOrUrl: item};
+        final liveUris = <String>{};
         bool changed = false;
 
         for (final asset in result.videos) {
           final uri = 'ph://${asset.id}';
+          liveUris.add(uri);
           final existing = byUri[uri];
           if (existing == null) {
             _items.add(MediaItem(
@@ -126,6 +128,17 @@ class LibraryProvider extends ChangeNotifier {
           }
         }
 
+        // Remove ph:// items that were deleted from iPhone Photos
+        final beforeCount = _items.length;
+        _items.removeWhere(
+          (item) =>
+              item.pathOrUrl.startsWith('ph://') &&
+              !liveUris.contains(item.pathOrUrl),
+        );
+        if (_items.length != beforeCount) {
+          changed = true;
+        }
+
         if (changed) {
           await _storage.saveMediaItems(_items);
         }
@@ -144,19 +157,33 @@ class LibraryProvider extends ChangeNotifier {
 
   Future<int> importFromPhotos({String? folderId}) async {
     if (Platform.isIOS) {
-      final paths = await PhotosLibraryService.pickVideosFromPhotos();
-      if (paths.isEmpty) return 0;
+      final picked = await PhotosLibraryService.pickVideosFromPhotos();
+      if (picked.isEmpty) return 0;
       int imported = 0;
-      for (final path in paths) {
-        final file = File(path);
+      for (final video in picked) {
+        final file = File(video.path);
         if (!await file.exists()) continue;
-        await addImportedFile(
-          file,
+        final existingIdx = _items.indexWhere((i) => i.pathOrUrl == video.path);
+        if (existingIdx != -1) continue;
+
+        final item = MediaItem(
+          id: _uuid.v4(),
+          title: video.title,
+          pathOrUrl: video.path,
+          type: MediaType.video,
           sourceType: MediaSourceType.local,
-          forceType: MediaType.video,
           folderId: folderId ?? 'folder_albums',
+          durationMs: video.durationMs,
+          fileSizeBytes: video.sizeBytes,
+          addedAt: DateTime.now(),
+          thumbnailPath: video.thumbnailPath,
         );
+        _items.insert(0, item);
         imported++;
+      }
+      if (imported > 0) {
+        await _storage.saveMediaItems(_items);
+        notifyListeners();
       }
       return imported;
     }

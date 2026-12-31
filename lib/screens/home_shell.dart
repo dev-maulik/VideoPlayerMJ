@@ -1,6 +1,8 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
+import '../providers/player_provider.dart';
 import '../providers/settings_provider.dart';
+import '../services/notification_service.dart';
 import '../theme/app_theme.dart';
 import '../widgets/glass_bottom_nav.dart';
 import '../widgets/mini_player_bar.dart';
@@ -19,10 +21,28 @@ class HomeShell extends StatefulWidget {
   State<HomeShell> createState() => _HomeShellState();
 }
 
-class _HomeShellState extends State<HomeShell> {
+class _HomeShellState extends State<HomeShell> with WidgetsBindingObserver {
   int _tabIndex = 0;
   bool _unlocked = false;
   bool _checkedLock = false;
+
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addObserver(this);
+  }
+
+  @override
+  void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
+    super.dispose();
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (!mounted) return;
+    context.read<PlayerProvider>().handleAppLifecycleState(state);
+  }
 
   static const _pages = [
     VideosScreen(),
@@ -48,11 +68,23 @@ class _HomeShellState extends State<HomeShell> {
 
   Future<void> _promptUnlock() async {
     final settingsProv = context.read<SettingsProvider>();
+    if (settingsProv.settings.faceIdEnabled) {
+      final bioOk = await NotificationService.authenticateBiometrics(
+        reason: 'Unlock PlayAll',
+      );
+      if (bioOk && mounted) {
+        setState(() => _unlocked = true);
+        return;
+      }
+    }
+    if (!mounted) return;
     final ok = await PinLockDialog.showVerify(
       context,
       verify: settingsProv.verifyPin,
       title: 'PlayAll Locked',
       subtitle: 'Enter your 4-digit PIN to continue',
+      recoveryQuestion: settingsProv.settings.recoveryQuestion,
+      verifyRecovery: settingsProv.verifyRecoveryAnswer,
     );
     if (mounted && ok) {
       setState(() => _unlocked = true);

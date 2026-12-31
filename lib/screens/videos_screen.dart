@@ -66,6 +66,8 @@ class _VideosScreenState extends State<VideosScreen> {
       verify: settingsProv.verifyPin,
       title: 'Private Vault',
       subtitle: 'Enter your passcode to view hidden videos',
+      recoveryQuestion: settingsProv.settings.recoveryQuestion,
+      verifyRecovery: settingsProv.verifyRecoveryAnswer,
     );
     if (!ok || !mounted) return;
     Navigator.of(context).push(
@@ -118,7 +120,9 @@ class _VideosScreenState extends State<VideosScreen> {
       ),
       body: SafeArea(
         bottom: false,
-        child: CustomScrollView(
+        child: RefreshIndicator(
+          onRefresh: () => lib.syncPhotosLibrary(),
+          child: CustomScrollView(
           slivers: [
             // Header: PlayAll + Search + PRO Badge
             SliverToBoxAdapter(
@@ -485,6 +489,7 @@ class _VideosScreenState extends State<VideosScreen> {
               ),
             ],
           ],
+        ),
         ),
       ),
     );

@@ -313,6 +313,7 @@ class MusicPlayerScreen extends StatelessWidget {
                       settingsProv.update(
                         settingsProv.settings.copyWith(equalizerPreset: next),
                       );
+                      playerProv.applyEqualizerPreset(next);
                     },
                   ),
                   _toolButton(

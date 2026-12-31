@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'dart:io';
+import 'dart:math';
 import 'package:material_ui/material_ui.dart';
 import 'package:media_kit/media_kit.dart';
 import 'package:media_kit_video/media_kit_video.dart';
@@ -232,6 +233,7 @@ class PlayerProvider extends ChangeNotifier {
     await player.open(Media(playableUri), play: true);
     await player.setRate(_playbackRate);
     await player.setVolume(_volume);
+    await applyEqualizerPreset(_settings.settings.equalizerPreset);
     _syncLockScreenNowPlaying();
 
     if (_settings.settings.resumePlayback &&
@@ -243,6 +245,8 @@ class PlayerProvider extends ChangeNotifier {
 
     if (item.subtitlePath != null && item.subtitlePath!.isNotEmpty) {
       await loadExternalSubtitle(item.subtitlePath!);
+    } else if (_settings.settings.autoLoadSubtitles && !item.isNetworkStream) {
+      await _tryAutoLoadSiblingSubtitle(playableUri);
     }
 
     if (!_settings.settings.incognitoHistory) {
@@ -373,8 +377,61 @@ class PlayerProvider extends ChangeNotifier {
     notifyListeners();
   }
 
+  Future<void> _tryAutoLoadSiblingSubtitle(String mediaPath) async {
+    try {
+      final dir = p.dirname(mediaPath);
+      final base = p.basenameWithoutExtension(mediaPath);
+      for (final ext in const ['srt', 'vtt', 'ass']) {
+        final candidate = File(p.join(dir, '$base.$ext'));
+        if (await candidate.exists()) {
+          await loadExternalSubtitle(candidate.path);
+          break;
+        }
+      }
+    } catch (_) {}
+  }
+
+  Future<void> applyEqualizerPreset(String preset) async {
+    String af = '';
+    switch (preset) {
+      case 'Bass Boost':
+        af = 'lavfi=[equalizer=f=80:t=q:w=1:g=6]';
+        break;
+      case 'Vocal':
+        af = 'lavfi=[equalizer=f=1200:t=q:w=1.2:g=5]';
+        break;
+      case 'Treble':
+        af = 'lavfi=[equalizer=f=8000:t=q:w=1:g=6]';
+        break;
+      default:
+        af = '';
+        break;
+    }
+    try {
+      final dynamic native = player.platform;
+      await native?.setProperty('af', af);
+    } catch (_) {}
+  }
+
+  Future<void> handleAppLifecycleState(AppLifecycleState state) async {
+    if (state == AppLifecycleState.paused &&
+        !_settings.settings.backgroundAudioPlayback &&
+        _isPlaying) {
+      await player.pause();
+    }
+  }
+
   Future<void> playNext() async {
     if (_queue.isEmpty) return;
+    if (_shuffle && _queue.length > 1) {
+      final rng = Random();
+      int nextIdx = rng.nextInt(_queue.length);
+      if (nextIdx == _queueIndex) {
+        nextIdx = (nextIdx + 1) % _queue.length;
+      }
+      await playMedia(_queue[nextIdx], queue: _queue, startInPip: _isInAppPip);
+      return;
+    }
     if (_queueIndex + 1 < _queue.length) {
       await playMedia(_queue[_queueIndex + 1], queue: _queue, startInPip: _isInAppPip);
     } else if (_repeatMode == PlaybackRepeatMode.all) {

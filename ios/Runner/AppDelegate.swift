@@ -445,25 +445,68 @@ import UserNotifications
     let mediaDir = docsDir.appendingPathComponent("PlayAllMedia", isDirectory: true)
     try? FileManager.default.createDirectory(at: mediaDir, withIntermediateDirectories: true)
 
+    let thumbDir = FileManager.default.urls(for: .cachesDirectory, in: .userDomainMask)
+      .first!
+      .appendingPathComponent("PlayAllThumbs", isDirectory: true)
+    try? FileManager.default.createDirectory(at: thumbDir, withIntermediateDirectories: true)
+
     let group = DispatchGroup()
     let lock = NSLock()
-    var savedPaths: [String] = []
+    var savedItems: [[String: Any]] = []
 
     for item in results {
       let provider = item.itemProvider
-      guard provider.hasItemConformingToTypeIdentifier(UTType.movie.identifier) else { continue }
+      let typeId: String
+      if provider.hasItemConformingToTypeIdentifier(UTType.movie.identifier) {
+        typeId = UTType.movie.identifier
+      } else if provider.hasItemConformingToTypeIdentifier(UTType.video.identifier) {
+        typeId = UTType.video.identifier
+      } else {
+        continue
+      }
+
       group.enter()
-      provider.loadFileRepresentation(forTypeIdentifier: UTType.movie.identifier) { url, _ in
+      provider.loadFileRepresentation(forTypeIdentifier: typeId) { url, _ in
         defer { group.leave() }
         guard let srcUrl = url else { return }
         let ext = srcUrl.pathExtension.isEmpty ? "mov" : srcUrl.pathExtension
         let base = provider.suggestedName ?? srcUrl.deletingPathExtension().lastPathComponent
-        let safeBase = base.isEmpty ? "video" : base.replacingOccurrences(of: "/", with: "_")
-        let destUrl = mediaDir.appendingPathComponent("\(Int(Date().timeIntervalSince1970 * 1000))_\(safeBase).\(ext)")
+        let safeBase = (base.isEmpty ? "video" : base)
+          .replacingOccurrences(of: "/", with: "_")
+          .replacingOccurrences(of: ":", with: "_")
+        let stamp = Int(Date().timeIntervalSince1970 * 1000)
+        let destName = "\(stamp)_\(safeBase).\(ext)"
+        let destUrl = mediaDir.appendingPathComponent(destName)
+        try? FileManager.default.removeItem(at: destUrl)
+
         do {
           try FileManager.default.copyItem(at: srcUrl, to: destUrl)
+
+          let avAsset = AVURLAsset(url: destUrl)
+          let sec = CMTimeGetSeconds(avAsset.duration)
+          let durationMs = (sec.isFinite && sec > 0) ? Int(sec * 1000) : 0
+          let attrs = try? FileManager.default.attributesOfItem(atPath: destUrl.path)
+          let sizeBytes = (attrs?[.size] as? NSNumber)?.intValue ?? 0
+
+          let thumbUrl = thumbDir.appendingPathComponent("\(stamp)_\(safeBase).jpg")
+          let generator = AVAssetImageGenerator(asset: avAsset)
+          generator.appliesPreferredTrackTransform = true
+          generator.maximumSize = CGSize(width: 400, height: 300)
+          if let cgImg = try? generator.copyCGImage(at: CMTime(seconds: 0.5, preferredTimescale: 600), actualTime: nil) {
+            let uiImg = UIImage(cgImage: cgImg)
+            if let jpg = uiImg.jpegData(compressionQuality: 0.78) {
+              try? jpg.write(to: thumbUrl)
+            }
+          }
+
           lock.lock()
-          savedPaths.append(destUrl.path)
+          savedItems.append([
+            "path": destUrl.path,
+            "title": safeBase,
+            "durationMs": durationMs,
+            "sizeBytes": sizeBytes,
+            "thumbnailPath": FileManager.default.fileExists(atPath: thumbUrl.path) ? thumbUrl.path : "",
+          ])
           lock.unlock()
         } catch {
           NSLog("PlayAll PHPicker copy error: \(error.localizedDescription)")
@@ -472,7 +515,7 @@ import UserNotifications
     }
 
     group.notify(queue: .main) {
-      pendingResult(savedPaths)
+      pendingResult(savedItems)
     }
   }
 

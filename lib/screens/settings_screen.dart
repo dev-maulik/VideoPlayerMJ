@@ -4,6 +4,7 @@ import 'package:share_plus/share_plus.dart';
 import 'package:url_launcher/url_launcher.dart';
 import '../config/app_config.dart';
 import '../providers/library_provider.dart';
+import '../providers/player_provider.dart';
 import '../providers/settings_provider.dart';
 import '../services/notification_service.dart';
 import '../theme/app_theme.dart';
@@ -643,7 +644,10 @@ class _AudioSettingsPage extends StatelessWidget {
                       .map((e) => DropdownMenuItem(value: e, child: Text(e)))
                       .toList(),
                   onChanged: (v) {
-                    if (v != null) prov.update(s.copyWith(equalizerPreset: v));
+                    if (v != null) {
+                      prov.update(s.copyWith(equalizerPreset: v));
+                      context.read<PlayerProvider>().applyEqualizerPreset(v);
+                    }
                   },
                 ),
               ),

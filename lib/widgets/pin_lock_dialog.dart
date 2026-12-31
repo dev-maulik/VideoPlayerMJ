@@ -6,6 +6,8 @@ class PinLockDialog extends StatefulWidget {
   final String subtitle;
   final bool isSetup;
   final bool Function(String pin)? onVerify;
+  final String? recoveryQuestion;
+  final bool Function(String answer)? verifyRecovery;
 
   const PinLockDialog({
     super.key,
@@ -13,6 +15,8 @@ class PinLockDialog extends StatefulWidget {
     required this.subtitle,
     this.isSetup = false,
     this.onVerify,
+    this.recoveryQuestion,
+    this.verifyRecovery,
   });
 
   static Future<String?> showSetup(BuildContext context) {
@@ -32,6 +36,8 @@ class PinLockDialog extends StatefulWidget {
     required bool Function(String pin) verify,
     String title = 'Enter PIN',
     String subtitle = 'Unlock Private Vault',
+    String? recoveryQuestion,
+    bool Function(String answer)? verifyRecovery,
   }) async {
     final result = await showDialog<bool>(
       context: context,
@@ -41,6 +47,8 @@ class PinLockDialog extends StatefulWidget {
         subtitle: subtitle,
         isSetup: false,
         onVerify: (pin) => verify(pin),
+        recoveryQuestion: recoveryQuestion,
+        verifyRecovery: verifyRecovery,
       ),
     );
     return result == true;
@@ -180,6 +188,59 @@ class _PinLockDialogState extends State<PinLockDialog> {
                   ),
                 ],
               ),
+              if (!widget.isSetup &&
+                  widget.recoveryQuestion != null &&
+                  widget.verifyRecovery != null)
+                TextButton(
+                  onPressed: () async {
+                    final nav = Navigator.of(context);
+                    final ansCtrl = TextEditingController();
+                    final ok = await showDialog<bool>(
+                      context: context,
+                      builder: (ctx) => AlertDialog(
+                        title: const Text('Vault Recovery'),
+                        content: Column(
+                          mainAxisSize: MainAxisSize.min,
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(widget.recoveryQuestion!,
+                                style: const TextStyle(fontWeight: FontWeight.w600)),
+                            const SizedBox(height: 10),
+                            TextField(
+                              controller: ansCtrl,
+                              decoration: const InputDecoration(
+                                hintText: 'Your recovery answer',
+                              ),
+                            ),
+                          ],
+                        ),
+                        actions: [
+                          TextButton(
+                            onPressed: () => Navigator.pop(ctx, false),
+                            child: const Text('Cancel'),
+                          ),
+                          ElevatedButton(
+                            onPressed: () => Navigator.pop(
+                              ctx,
+                              widget.verifyRecovery!(ansCtrl.text),
+                            ),
+                            child: const Text('Unlock'),
+                          ),
+                        ],
+                      ),
+                    );
+                    if (!mounted) return;
+                    if (ok == true) {
+                      nav.pop(true);
+                    } else if (ok == false) {
+                      setState(() => _error = 'Incorrect recovery answer');
+                    }
+                  },
+                  child: const Text(
+                    'Forgot Passcode?',
+                    style: TextStyle(color: AppColors.primaryBlue, fontSize: 13),
+                  ),
+                ),
             ],
           ),
         ),
