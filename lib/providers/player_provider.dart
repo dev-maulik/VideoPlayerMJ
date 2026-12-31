@@ -5,6 +5,8 @@ import 'package:media_kit/media_kit.dart';
 import 'package:media_kit_video/media_kit_video.dart';
 import 'package:path/path.dart' as p;
 import '../models/media_item.dart';
+import '../services/notification_service.dart';
+import '../services/photos_library_service.dart';
 import '../services/storage_service.dart';
 import 'library_provider.dart';
 import 'settings_provider.dart';
@@ -64,6 +66,46 @@ class PlayerProvider extends ChangeNotifier {
     );
     videoController = VideoController(player);
     _bindStreams();
+    NotificationService.registerRemoteCommandHandler(_handleRemoteCommand);
+  }
+
+  void _handleRemoteCommand(String action, {int? positionMs}) {
+    switch (action) {
+      case 'play':
+        player.play();
+        break;
+      case 'pause':
+        player.pause();
+        break;
+      case 'toggle':
+        togglePlayPause();
+        break;
+      case 'next':
+        playNext();
+        break;
+      case 'previous':
+        playPrevious();
+        break;
+      case 'seek':
+        if (positionMs != null) {
+          seek(Duration(milliseconds: positionMs));
+        }
+        break;
+    }
+  }
+
+  void _syncLockScreenNowPlaying() {
+    final item = _currentItem;
+    if (item == null) return;
+    NotificationService.updateNowPlaying(
+      title: item.title,
+      artist: item.type == MediaType.audio ? item.artist : 'PlayAll Video',
+      album: item.type == MediaType.audio ? item.album : '',
+      durationSec: _duration.inMilliseconds / 1000.0,
+      positionSec: _position.inMilliseconds / 1000.0,
+      rate: _playbackRate,
+      isPlaying: _isPlaying,
+    );
   }
 
   MediaItem? get currentItem => _currentItem;
@@ -93,6 +135,7 @@ class PlayerProvider extends ChangeNotifier {
   void _bindStreams() {
     _subs.add(player.stream.playing.listen((playing) {
       _isPlaying = playing;
+      _syncLockScreenNowPlaying();
       notifyListeners();
     }));
 
@@ -118,6 +161,7 @@ class PlayerProvider extends ChangeNotifier {
           durationMs: dur.inMilliseconds,
         );
       }
+      _syncLockScreenNowPlaying();
       notifyListeners();
     }));
 
@@ -173,9 +217,22 @@ class PlayerProvider extends ChangeNotifier {
     _playbackRate = _settings.settings.defaultSpeed;
     notifyListeners();
 
-    await player.open(Media(item.pathOrUrl), play: true);
+    String playableUri = item.pathOrUrl;
+    if (playableUri.startsWith('ph://')) {
+      final resolved =
+          await PhotosLibraryService.resolveVideoPath(playableUri.substring(5));
+      if (resolved == null || resolved.isEmpty) {
+        _lastError = 'Could not load video from Photos library.';
+        notifyListeners();
+        return;
+      }
+      playableUri = resolved;
+    }
+
+    await player.open(Media(playableUri), play: true);
     await player.setRate(_playbackRate);
     await player.setVolume(_volume);
+    _syncLockScreenNowPlaying();
 
     if (_settings.settings.resumePlayback &&
         item.positionMs > 2000 &&
@@ -202,6 +259,8 @@ class PlayerProvider extends ChangeNotifier {
         ? Duration.zero
         : (_duration > Duration.zero && target > _duration ? _duration : target);
     await player.seek(clamped);
+    _position = clamped;
+    _syncLockScreenNowPlaying();
     await _savePosition();
   }
 
@@ -212,6 +271,7 @@ class PlayerProvider extends ChangeNotifier {
   Future<void> setSpeed(double rate) async {
     _playbackRate = rate.clamp(0.25, 4.0);
     await player.setRate(_playbackRate);
+    _syncLockScreenNowPlaying();
     notifyListeners();
   }
 
@@ -374,6 +434,7 @@ class PlayerProvider extends ChangeNotifier {
   Future<void> stopPlayback() async {
     await _savePosition();
     await player.stop();
+    await NotificationService.clearNowPlaying();
     _currentItem = null;
     _isInAppPip = false;
     _loopStart = null;

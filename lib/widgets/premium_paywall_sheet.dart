@@ -51,7 +51,7 @@ class _PremiumPaywallSheetState extends State<PremiumPaywallSheet> {
     ),
     _PlanOption(
       name: 'LifeTime',
-      price: '₹2,999.00',
+      price: '₹1,999.00',
       sub: 'One time',
       badge: null,
     ),

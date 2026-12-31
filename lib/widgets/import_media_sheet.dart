@@ -36,6 +36,18 @@ class ImportMediaSheet extends StatelessWidget {
     );
   }
 
+  Future<void> _pickFromPhotos(BuildContext context) async {
+    final lib = context.read<LibraryProvider>();
+    final messenger = ScaffoldMessenger.of(context);
+    Navigator.of(context).pop();
+    final count = await lib.importFromPhotos(folderId: targetFolderId);
+    if (count > 0) {
+      messenger.showSnackBar(
+        SnackBar(content: Text('Imported $count video(s) from Photos')),
+      );
+    }
+  }
+
   Future<void> _pickFiles(BuildContext context) async {
     final lib = context.read<LibraryProvider>();
     final messenger = ScaffoldMessenger.of(context);
@@ -109,7 +121,7 @@ class ImportMediaSheet extends StatelessWidget {
                   icon: Icons.photo_library_rounded,
                   iconColor: const Color(0xFFFF6B6B),
                   label: 'Import from\nPhotos',
-                  onTap: () => _pickFiles(context),
+                  onTap: () => _pickFromPhotos(context),
                 ),
               ),
               const SizedBox(width: 10),

@@ -1,9 +1,11 @@
 import 'dart:convert';
+import 'dart:io';
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
 import 'package:url_launcher/url_launcher.dart';
 import 'package:webview_flutter/webview_flutter.dart';
+import 'package:webview_flutter_wkwebview/webview_flutter_wkwebview.dart';
 import '../models/media_item.dart';
 import '../providers/library_provider.dart';
 import '../providers/player_provider.dart';
@@ -474,6 +476,7 @@ class _InAppBrowserPageState extends State<_InAppBrowserPage> {
   double _progress = 0;
   bool _canGoBack = false;
   bool _canGoForward = false;
+  bool _isFullscreen = false;
   final List<SniffedMediaLink> _detectedLinks = [];
 
   @override
@@ -484,11 +487,56 @@ class _InAppBrowserPageState extends State<_InAppBrowserPage> {
     _initWebView(initialUrl);
   }
 
+  @override
+  void dispose() {
+    _setBrowserFullscreen(false);
+    _urlCtrl.dispose();
+    super.dispose();
+  }
+
+  Future<void> _setBrowserFullscreen(bool enable) async {
+    if (mounted && _isFullscreen != enable) {
+      setState(() => _isFullscreen = enable);
+    }
+    if (enable) {
+      await SystemChrome.setEnabledSystemUIMode(SystemUiMode.immersiveSticky);
+      await SystemChrome.setPreferredOrientations([
+        DeviceOrientation.landscapeLeft,
+        DeviceOrientation.landscapeRight,
+        DeviceOrientation.portraitUp,
+      ]);
+    } else {
+      await SystemChrome.setEnabledSystemUIMode(SystemUiMode.edgeToEdge);
+      await SystemChrome.setPreferredOrientations([
+        DeviceOrientation.portraitUp,
+      ]);
+    }
+  }
+
   void _initWebView(String initialUrl) {
     try {
-      final ctrl = WebViewController()
+      final params = Platform.isIOS
+          ? WebKitWebViewControllerCreationParams(
+              allowsInlineMediaPlayback: true,
+              mediaTypesRequiringUserAction: const <PlaybackMediaTypes>{},
+            )
+          : const PlatformWebViewControllerCreationParams();
+
+      final ctrl = WebViewController.fromPlatformCreationParams(params)
         ..setJavaScriptMode(JavaScriptMode.unrestricted)
         ..setBackgroundColor(AppColors.background)
+        ..addJavaScriptChannel(
+          'PlayAllFullscreen',
+          onMessageReceived: (msg) {
+            if (msg.message == 'toggle') {
+              _setBrowserFullscreen(!_isFullscreen);
+            } else if (msg.message == 'enter') {
+              _setBrowserFullscreen(true);
+            } else if (msg.message == 'exit') {
+              _setBrowserFullscreen(false);
+            }
+          },
+        )
         ..setNavigationDelegate(
           NavigationDelegate(
             onProgress: (p) {
@@ -503,6 +551,7 @@ class _InAppBrowserPageState extends State<_InAppBrowserPage> {
             },
             onPageFinished: (url) async {
               await _refreshNavState();
+              await _injectFullscreenBridge();
               await _scanDomForMedia();
             },
             onNavigationRequest: (req) {
@@ -519,10 +568,59 @@ class _InAppBrowserPageState extends State<_InAppBrowserPage> {
           ),
         )
         ..loadRequest(Uri.parse(initialUrl));
+
+      if (ctrl.platform is WebKitWebViewController) {
+        (ctrl.platform as WebKitWebViewController)
+            .setAllowsBackForwardNavigationGestures(true);
+      }
       _controller = ctrl;
     } catch (_) {
       _controller = null;
     }
+  }
+
+  Future<void> _injectFullscreenBridge() async {
+    final ctrl = _controller;
+    if (ctrl == null) return;
+    try {
+      await ctrl.runJavaScript('''
+        (function() {
+          if (window.__playAllFsPatched) return;
+          window.__playAllFsPatched = true;
+
+          function triggerNativeOrAppFs() {
+            var v = document.querySelector('video');
+            if (v && typeof v.webkitEnterFullscreen === 'function') {
+              try { v.webkitEnterFullscreen(); return; } catch(e) {}
+            }
+            if (window.PlayAllFullscreen) {
+              window.PlayAllFullscreen.postMessage('toggle');
+            }
+          }
+
+          Element.prototype.requestFullscreen = function() {
+            triggerNativeOrAppFs();
+            return Promise.resolve();
+          };
+          Element.prototype.webkitRequestFullscreen = function() {
+            triggerNativeOrAppFs();
+          };
+
+          document.addEventListener('click', function(e) {
+            var target = e.target;
+            if (!target || !target.closest) return;
+            var fsBtn = target.closest(
+              '.fullscreen-icon, .ytp-fullscreen-button, [aria-label*="Full screen"], [aria-label*="full screen"], [data-title-no-tooltip="Full screen"]'
+            );
+            if (fsBtn) {
+              e.preventDefault();
+              e.stopPropagation();
+              triggerNativeOrAppFs();
+            }
+          }, true);
+        })();
+      ''');
+    } catch (_) {}
   }
 
   Future<void> _refreshNavState() async {
@@ -708,93 +806,153 @@ class _InAppBrowserPageState extends State<_InAppBrowserPage> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      appBar: AppBar(
-        titleSpacing: 0,
-        title: Padding(
-          padding: const EdgeInsets.only(right: 6),
-          child: TextField(
-            controller: _urlCtrl,
-            textInputAction: TextInputAction.go,
-            onSubmitted: _navigateTo,
-            decoration: const InputDecoration(
-              hintText: 'Search or enter URL...',
-              isDense: true,
-              contentPadding:
-                  EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+      backgroundColor: Colors.black,
+      appBar: _isFullscreen
+          ? null
+          : AppBar(
+              titleSpacing: 0,
+              title: Padding(
+                padding: const EdgeInsets.only(right: 6),
+                child: TextField(
+                  controller: _urlCtrl,
+                  textInputAction: TextInputAction.go,
+                  onSubmitted: _navigateTo,
+                  decoration: const InputDecoration(
+                    hintText: 'Search or enter URL...',
+                    isDense: true,
+                    contentPadding:
+                        EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+                  ),
+                ),
+              ),
+              actions: [
+                IconButton(
+                  tooltip: 'Detected Streams',
+                  icon: Badge(
+                    isLabelVisible: _detectedLinks.isNotEmpty,
+                    label: Text('${_detectedLinks.length}'),
+                    child: const Icon(Icons.video_call_rounded),
+                  ),
+                  onPressed: _showDetectedStreamsSheet,
+                ),
+                IconButton(
+                  tooltip: 'Open in Safari',
+                  icon: const Icon(Icons.open_in_new_rounded),
+                  onPressed: () {
+                    final url = _urlCtrl.text.trim();
+                    if (url.isNotEmpty) {
+                      launchUrl(Uri.parse(url),
+                          mode: LaunchMode.externalApplication);
+                    }
+                  },
+                ),
+              ],
             ),
-          ),
-        ),
-        actions: [
-          IconButton(
-            tooltip: 'Detected Streams',
-            icon: Badge(
-              isLabelVisible: _detectedLinks.isNotEmpty,
-              label: Text('${_detectedLinks.length}'),
-              child: const Icon(Icons.video_call_rounded),
-            ),
-            onPressed: _showDetectedStreamsSheet,
-          ),
-          IconButton(
-            tooltip: 'Open in Safari',
-            icon: const Icon(Icons.open_in_new_rounded),
-            onPressed: () {
-              final url = _urlCtrl.text.trim();
-              if (url.isNotEmpty) {
-                launchUrl(Uri.parse(url), mode: LaunchMode.externalApplication);
-              }
-            },
-          ),
-        ],
-      ),
-      body: Column(
+      body: Stack(
         children: [
-          if (_progress > 0 && _progress < 1.0)
-            LinearProgressIndicator(value: _progress, minHeight: 2.5),
-          Expanded(
-            child: _controller != null
-                ? WebViewWidget(controller: _controller!)
-                : const Center(
-                    child: Text(
-                      'Embedded WKWebView is active on iOS.',
-                      style: TextStyle(color: AppColors.textSecondary),
+          Column(
+            children: [
+              if (!_isFullscreen && _progress > 0 && _progress < 1.0)
+                LinearProgressIndicator(value: _progress, minHeight: 2.5),
+              Expanded(
+                child: _controller != null
+                    ? WebViewWidget(controller: _controller!)
+                    : const Center(
+                        child: Text(
+                          'Embedded WKWebView is active on iOS.',
+                          style: TextStyle(color: AppColors.textSecondary),
+                        ),
+                      ),
+              ),
+              if (!_isFullscreen)
+                Container(
+                  color: AppColors.surface,
+                  padding:
+                      const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+                  child: SafeArea(
+                    top: false,
+                    child: Row(
+                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                      children: [
+                        IconButton(
+                          icon: const Icon(Icons.arrow_back_ios_new_rounded,
+                              size: 18),
+                          onPressed:
+                              _canGoBack ? () => _controller?.goBack() : null,
+                        ),
+                        IconButton(
+                          icon: const Icon(Icons.arrow_forward_ios_rounded,
+                              size: 18),
+                          onPressed: _canGoForward
+                              ? () => _controller?.goForward()
+                              : null,
+                        ),
+                        IconButton(
+                          icon: const Icon(Icons.refresh_rounded, size: 22),
+                          onPressed: () => _controller?.reload(),
+                        ),
+                        IconButton(
+                          tooltip: 'Fullscreen',
+                          icon: const Icon(Icons.fullscreen_rounded, size: 24),
+                          onPressed: () async {
+                            try {
+                              await _controller?.runJavaScript('''
+                                var v = document.querySelector('video');
+                                if (v && typeof v.webkitEnterFullscreen === 'function') {
+                                  v.webkitEnterFullscreen();
+                                } else {
+                                  window.PlayAllFullscreen.postMessage('enter');
+                                }
+                              ''');
+                            } catch (_) {
+                              await _setBrowserFullscreen(true);
+                            }
+                          },
+                        ),
+                        TextButton.icon(
+                          onPressed: _showDetectedStreamsSheet,
+                          icon: const Icon(
+                              Icons.picture_in_picture_alt_rounded,
+                              size: 18),
+                          label: Text(
+                            _detectedLinks.isEmpty
+                                ? 'Scan'
+                                : 'Play (${_detectedLinks.length})',
+                          ),
+                        ),
+                      ],
                     ),
                   ),
+                ),
+            ],
           ),
-          Container(
-            color: AppColors.surface,
-            padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 6),
-            child: SafeArea(
-              top: false,
-              child: Row(
-                mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                children: [
-                  IconButton(
-                    icon: const Icon(Icons.arrow_back_ios_new_rounded, size: 18),
-                    onPressed: _canGoBack ? () => _controller?.goBack() : null,
+          if (_isFullscreen)
+            Positioned(
+              top: MediaQuery.of(context).padding.top + 10,
+              right: 16,
+              child: GestureDetector(
+                onTap: () => _setBrowserFullscreen(false),
+                child: Container(
+                  padding:
+                      const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+                  decoration: BoxDecoration(
+                    color: Colors.black.withValues(alpha: 0.72),
+                    borderRadius: BorderRadius.circular(20),
+                    border: Border.all(color: Colors.white24),
                   ),
-                  IconButton(
-                    icon: const Icon(Icons.arrow_forward_ios_rounded, size: 18),
-                    onPressed:
-                        _canGoForward ? () => _controller?.goForward() : null,
+                  child: const Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Icon(Icons.fullscreen_exit_rounded,
+                          color: Colors.white, size: 18),
+                      SizedBox(width: 6),
+                      Text('Exit Fullscreen',
+                          style: TextStyle(color: Colors.white, fontSize: 12)),
+                    ],
                   ),
-                  IconButton(
-                    icon: const Icon(Icons.refresh_rounded, size: 22),
-                    onPressed: () => _controller?.reload(),
-                  ),
-                  TextButton.icon(
-                    onPressed: _showDetectedStreamsSheet,
-                    icon: const Icon(Icons.picture_in_picture_alt_rounded,
-                        size: 18),
-                    label: Text(
-                      _detectedLinks.isEmpty
-                          ? 'Scan Video'
-                          : 'Play (${_detectedLinks.length})',
-                    ),
-                  ),
-                ],
+                ),
               ),
             ),
-          ),
         ],
       ),
     );

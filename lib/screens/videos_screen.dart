@@ -1,3 +1,4 @@
+import 'dart:io';
 import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
 import '../models/media_item.dart';
@@ -27,6 +28,16 @@ class VideosScreen extends StatefulWidget {
 class _VideosScreenState extends State<VideosScreen> {
   String _searchQuery = '';
   bool _searching = false;
+
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) {
+        context.read<LibraryProvider>().syncPhotosLibrary();
+      }
+    });
+  }
 
   Future<void> _openHiddenVault() async {
     final settingsProv = context.read<SettingsProvider>();
@@ -383,6 +394,39 @@ class _VideosScreenState extends State<VideosScreen> {
               ),
             ),
 
+            if (lib.photosPermissionStatus == 'denied')
+              SliverToBoxAdapter(
+                child: Padding(
+                  padding: const EdgeInsets.fromLTRB(16, 16, 16, 0),
+                  child: Container(
+                    padding: const EdgeInsets.all(14),
+                    decoration: BoxDecoration(
+                      color: AppColors.surface,
+                      borderRadius: BorderRadius.circular(14),
+                      border: Border.all(color: AppColors.border, width: 0.7),
+                    ),
+                    child: Row(
+                      children: [
+                        const Icon(Icons.photo_library_outlined,
+                            color: AppColors.primaryBlue),
+                        const SizedBox(width: 12),
+                        const Expanded(
+                          child: Text(
+                            'Allow Photos access to show your iPhone videos automatically.',
+                            style: TextStyle(
+                                fontSize: 13, color: AppColors.textSecondary),
+                          ),
+                        ),
+                        TextButton(
+                          onPressed: () => lib.syncPhotosLibrary(),
+                          child: const Text('Allow'),
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+              ),
+
             if (videos.isEmpty)
               SliverFillRemaining(
                 hasScrollBody: false,
@@ -648,38 +692,69 @@ class _VideoGridCard extends StatelessWidget {
                 borderRadius: BorderRadius.circular(14),
                 border: Border.all(color: AppColors.border, width: 0.6),
               ),
-              child: Stack(
-                children: [
-                  const Center(
-                    child: Icon(
-                      Icons.play_circle_filled_rounded,
-                      size: 38,
-                      color: AppColors.primaryBlue,
-                    ),
-                  ),
-                  Positioned(
-                    bottom: 6,
-                    right: 6,
-                    child: Container(
-                      padding: const EdgeInsets.symmetric(
-                          horizontal: 6, vertical: 2),
-                      decoration: BoxDecoration(
-                        color: Colors.black.withValues(alpha: 0.72),
-                        borderRadius: BorderRadius.circular(6),
+              child: ClipRRect(
+                borderRadius: BorderRadius.circular(14),
+                child: Stack(
+                  fit: StackFit.expand,
+                  children: [
+                    if (item.thumbnailPath != null &&
+                        item.thumbnailPath!.isNotEmpty &&
+                        File(item.thumbnailPath!).existsSync())
+                      Image.file(
+                        File(item.thumbnailPath!),
+                        fit: BoxFit.cover,
+                      )
+                    else
+                      const Center(
+                        child: Icon(
+                          Icons.play_circle_filled_rounded,
+                          size: 38,
+                          color: AppColors.primaryBlue,
+                        ),
                       ),
-                      child: Text(
-                        item.durationMs > 0
-                            ? Formatters.formatMs(item.durationMs)
-                            : (item.extension.isEmpty ? 'VIDEO' : item.extension),
-                        style: const TextStyle(
-                          fontSize: 10.5,
-                          fontWeight: FontWeight.w600,
-                          color: Colors.white,
+                    if (item.thumbnailPath != null &&
+                        item.thumbnailPath!.isNotEmpty)
+                      Center(
+                        child: Container(
+                          width: 34,
+                          height: 34,
+                          decoration: BoxDecoration(
+                            color: Colors.black.withValues(alpha: 0.45),
+                            shape: BoxShape.circle,
+                          ),
+                          child: const Icon(
+                            Icons.play_arrow_rounded,
+                            size: 22,
+                            color: Colors.white,
+                          ),
+                        ),
+                      ),
+                    Positioned(
+                      bottom: 6,
+                      right: 6,
+                      child: Container(
+                        padding: const EdgeInsets.symmetric(
+                            horizontal: 6, vertical: 2),
+                        decoration: BoxDecoration(
+                          color: Colors.black.withValues(alpha: 0.72),
+                          borderRadius: BorderRadius.circular(6),
+                        ),
+                        child: Text(
+                          item.durationMs > 0
+                              ? Formatters.formatMs(item.durationMs)
+                              : (item.extension.isEmpty
+                                  ? 'VIDEO'
+                                  : item.extension),
+                          style: const TextStyle(
+                            fontSize: 10.5,
+                            fontWeight: FontWeight.w600,
+                            color: Colors.white,
+                          ),
                         ),
                       ),
                     ),
-                  ),
-                ],
+                  ],
+                ),
               ),
             ),
           ),

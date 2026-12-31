@@ -5,6 +5,7 @@ import 'package:path/path.dart' as p;
 import 'package:uuid/uuid.dart';
 import '../models/media_item.dart';
 import '../services/iptv_service.dart';
+import '../services/photos_library_service.dart';
 import '../services/storage_service.dart';
 import '../utils/formatters.dart';
 
@@ -21,10 +22,14 @@ class LibraryProvider extends ChangeNotifier {
   List<CloudConnection> _cloudConnections = [];
   List<BrowserBookmark> _browserBookmarks = [];
   bool _loaded = false;
+  bool _syncingPhotos = false;
+  String _photosPermissionStatus = 'unknown';
 
   LibraryProvider(this._storage);
 
   bool get isLoaded => _loaded;
+  bool get isSyncingPhotos => _syncingPhotos;
+  String get photosPermissionStatus => _photosPermissionStatus;
   List<MediaItem> get allItems => List.unmodifiable(_items);
   List<MediaItem> get visibleVideos =>
       _items.where((i) => !i.isHidden && i.type != MediaType.audio).toList();
@@ -74,11 +79,89 @@ class LibraryProvider extends ChangeNotifier {
     notifyListeners();
   }
 
+  Future<void> syncPhotosLibrary() async {
+    if (_syncingPhotos) return;
+    _syncingPhotos = true;
+    notifyListeners();
+
+    try {
+      final result = await PhotosLibraryService.fetchAllVideos();
+      _photosPermissionStatus = result.status;
+
+      if (result.videos.isNotEmpty) {
+        final byUri = {for (final item in _items) item.pathOrUrl: item};
+        bool changed = false;
+
+        for (final asset in result.videos) {
+          final uri = 'ph://${asset.id}';
+          final existing = byUri[uri];
+          if (existing == null) {
+            _items.add(MediaItem(
+              id: 'ph_${asset.id.replaceAll('/', '_')}',
+              title: asset.title,
+              pathOrUrl: uri,
+              type: MediaType.video,
+              sourceType: MediaSourceType.local,
+              folderId: 'folder_albums',
+              durationMs: asset.durationMs,
+              fileSizeBytes: asset.sizeBytes,
+              addedAt: asset.createdAt,
+              thumbnailPath: asset.thumbnailPath,
+            ));
+            changed = true;
+          } else if (existing.thumbnailPath != asset.thumbnailPath ||
+              existing.durationMs == 0 && asset.durationMs > 0) {
+            final idx = _items.indexWhere((i) => i.id == existing.id);
+            if (idx != -1) {
+              _items[idx] = existing.copyWith(
+                thumbnailPath: asset.thumbnailPath ?? existing.thumbnailPath,
+                durationMs:
+                    existing.durationMs > 0 ? existing.durationMs : asset.durationMs,
+                fileSizeBytes: existing.fileSizeBytes > 0
+                    ? existing.fileSizeBytes
+                    : asset.sizeBytes,
+              );
+              changed = true;
+            }
+          }
+        }
+
+        if (changed) {
+          await _storage.saveMediaItems(_items);
+        }
+      }
+    } finally {
+      _syncingPhotos = false;
+      notifyListeners();
+    }
+  }
+
   int countVideosInFolder(String folderId) =>
       _items.where((i) => !i.isHidden && i.type != MediaType.audio && i.folderId == folderId).length;
 
   List<MediaItem> videosInFolder(String folderId) =>
       _items.where((i) => !i.isHidden && i.type != MediaType.audio && i.folderId == folderId).toList();
+
+  Future<int> importFromPhotos({String? folderId}) async {
+    if (Platform.isIOS) {
+      final paths = await PhotosLibraryService.pickVideosFromPhotos();
+      if (paths.isEmpty) return 0;
+      int imported = 0;
+      for (final path in paths) {
+        final file = File(path);
+        if (!await file.exists()) continue;
+        await addImportedFile(
+          file,
+          sourceType: MediaSourceType.local,
+          forceType: MediaType.video,
+          folderId: folderId ?? 'folder_albums',
+        );
+        imported++;
+      }
+      return imported;
+    }
+    return importFromFilePicker(forceType: MediaType.video, folderId: folderId);
+  }
 
   Future<int> importFromFilePicker({MediaType? forceType, String? folderId}) async {
     final files = await FilePicker.pickFiles(
