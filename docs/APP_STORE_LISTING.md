@@ -86,13 +86,13 @@ SUBSCRIPTION & IN-APP PURCHASE TERMS:
 PlayAll offers an optional Monthly subscription (₹299/month with a 3-day free trial), Yearly subscription (₹1,299/year with a 7-day free trial), and a one-time Lifetime unlock (₹1,999). Payment is charged to your Apple ID account at confirmation of purchase or at the end of the free trial. Subscriptions automatically renew unless auto-renew is turned off at least 24 hours before the end of the current period. Manage or cancel your subscription anytime in your iOS Account Settings.
 
 Terms of Use (EULA): https://www.apple.com/legal/internet-services/itunes/dev/stdeula/
-Privacy Policy: https://chief-cheque-627.notion.site/Privacy-Policy-2cc6adfdb3748165bbe8d7157b25aaa0
+Privacy Policy: https://sites.google.com/view/allinone-videoplayer/home
 ```
 
 ---
 
 ## Support, Marketing & Legal URLs
-- **Privacy Policy URL**: `https://chief-cheque-627.notion.site/Privacy-Policy-2cc6adfdb3748165bbe8d7157b25aaa0` *(or host `docs/privacy_policy.html` on GitHub Pages)*
+- **Privacy Policy URL**: `https://sites.google.com/view/allinone-videoplayer/home`
 - **Terms of Use (EULA)**: `https://www.apple.com/legal/internet-services/itunes/dev/stdeula/`
 - **Support URL**: `https://github.com/dev-maulik/VideoPlayerMJ` (or your website/support form)
 - **Copyright**: `© 2027 PlayAll Video Player`

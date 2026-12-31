@@ -32,7 +32,7 @@ Follow these exact steps to build via Codemagic and submit **All in one - Video 
    - **Content Rights**: Select *"This app does not contain, show, or access third-party content"* (or confirm user-supplied media/playlists — Apple treats media players that only play user-loaded files/URLs cleanly when you include the IPTV disclaimer).
    - **Age Rating**: Answer the questionnaire honestly. Because PlayAll includes an **Unrestricted Web Access** built-in browser (`Browse` tab), select **Yes** to *Unrestricted Web Access* (this sets Age Rating to **17+** automatically, preventing an Apple rejection for under-rating a browser!).
 2. **Trust & Safety → App Privacy**:
-   - Set **Privacy Policy URL** to your hosted privacy policy (from [PRIVACY_POLICY.md](PRIVACY_POLICY.md) / [privacy_policy.html](privacy_policy.html)).
+   - Set **Privacy Policy URL** to `https://sites.google.com/view/allinone-videoplayer/home` (matching [PRIVACY_POLICY.md](PRIVACY_POLICY.md) / [privacy_policy.html](privacy_policy.html)).
    - Under **Data Types**: if using only local storage + StoreKit + `firebase_core` (no Firebase Analytics/AdMob tracking enabled; note `IS_ANALYTICS_ENABLED` and `IS_ADS_ENABLED` are `false` in `GoogleService-Info.plist`), select **Data Not Collected** (or declare Crash/Diagnostics if you add Crashlytics later).
 
 ---

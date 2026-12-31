@@ -20,5 +20,5 @@ class AppConfig {
   static const String termsOfUseUrl =
       'https://www.apple.com/legal/internet-services/itunes/dev/stdeula/';
   static const String privacyPolicyUrl =
-      'https://chief-cheque-627.notion.site/Privacy-Policy-2cc6adfdb3748165bbe8d7157b25aaa0';
+      'https://sites.google.com/view/allinone-videoplayer/home';
 }
