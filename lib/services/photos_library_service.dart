@@ -108,4 +108,17 @@ class PhotosLibraryService {
       return [];
     }
   }
+
+  static Future<Map<String, dynamic>> extractVideoMetadata(String path) async {
+    if (kIsWeb || !Platform.isIOS) return const {};
+    try {
+      final raw = await _channel.invokeMapMethod<String, dynamic>(
+        'extractVideoMetadata',
+        {'path': path},
+      );
+      return raw ?? const {};
+    } catch (_) {
+      return const {};
+    }
+  }
 }

@@ -2,11 +2,13 @@ import 'dart:io';
 import 'package:file_picker/file_picker.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:path/path.dart' as p;
+import 'package:path_provider/path_provider.dart';
 import 'package:uuid/uuid.dart';
 import '../models/media_item.dart';
 import '../services/iptv_service.dart';
 import '../services/photos_library_service.dart';
 import '../services/storage_service.dart';
+import '../services/video_to_mp3_service.dart';
 import '../utils/formatters.dart';
 
 class LibraryProvider extends ChangeNotifier {
@@ -190,9 +192,71 @@ class LibraryProvider extends ChangeNotifier {
     return importFromFilePicker(forceType: MediaType.video, folderId: folderId);
   }
 
+  Future<int> importAudioFromPhotosVideo() async {
+    if (!Platform.isIOS) {
+      return importFromFilePicker(forceType: MediaType.audio);
+    }
+    final picked = await PhotosLibraryService.pickVideosFromPhotos();
+    if (picked.isEmpty) return 0;
+    final converter = VideoToMp3Service(_storage);
+    int imported = 0;
+    for (final video in picked) {
+      final res = await converter.convertToMp3(
+        inputPath: video.path,
+        bitrateKbps: 192,
+        durationMs: video.durationMs,
+      );
+      if (res.success && res.outputPath != null) {
+        await addImportedFile(
+          File(res.outputPath!),
+          sourceType: MediaSourceType.local,
+          forceType: MediaType.audio,
+        );
+        imported++;
+      }
+    }
+    return imported;
+  }
+
+  Future<int> scanCableImports({MediaType? forceType, String? folderId}) async {
+    try {
+      final docs = await getApplicationDocumentsDirectory();
+      final dirs = <Directory>[
+        docs,
+        Directory(p.join(docs.path, 'PlayAllMedia')),
+      ];
+      int imported = 0;
+      for (final dir in dirs) {
+        if (!await dir.exists()) continue;
+        await for (final entity in dir.list(followLinks: false)) {
+          if (entity is! File) continue;
+          final path = entity.path;
+          final isVideo = Formatters.isVideoPath(path);
+          final isAudio = Formatters.isAudioPath(path);
+          if (!isVideo && !isAudio) continue;
+          if (forceType == MediaType.audio && !isAudio) continue;
+          if (forceType == MediaType.video && !isVideo) continue;
+          if (_items.any((i) => i.pathOrUrl == path)) continue;
+          await addImportedFile(
+            entity,
+            sourceType: MediaSourceType.local,
+            forceType: isAudio ? MediaType.audio : MediaType.video,
+            folderId: folderId,
+          );
+          imported++;
+        }
+      }
+      return imported;
+    } catch (_) {
+      return 0;
+    }
+  }
+
   Future<int> importFromFilePicker({MediaType? forceType, String? folderId}) async {
     final files = await FilePicker.pickFiles(
-      type: forceType == MediaType.audio ? FileType.audio : FileType.any,
+      type: forceType == MediaType.audio
+          ? FileType.audio
+          : (forceType == MediaType.video ? FileType.video : FileType.any),
     );
     if (files.isEmpty) return 0;
 
@@ -200,7 +264,13 @@ class LibraryProvider extends ChangeNotifier {
     for (final picked in files) {
       final path = picked.path;
       if (path == null || path.isEmpty) continue;
-      final isAudio = forceType == MediaType.audio || Formatters.isAudioPath(path);
+      final detectedAudio = Formatters.isAudioPath(path);
+      final detectedVideo = Formatters.isVideoPath(path);
+
+      if (forceType == null && !detectedAudio && !detectedVideo) {
+        continue;
+      }
+      final isAudio = forceType == MediaType.audio || (!detectedVideo && detectedAudio);
       final type = isAudio ? MediaType.audio : MediaType.video;
 
       final existingIdx = _items.indexWhere((i) => i.pathOrUrl == path);
@@ -211,6 +281,15 @@ class LibraryProvider extends ChangeNotifier {
         sizeBytes = await File(path).length();
       } catch (_) {}
 
+      int durationMs = 0;
+      String? thumbnailPath;
+      if (type == MediaType.video) {
+        final meta = await PhotosLibraryService.extractVideoMetadata(path);
+        durationMs = (meta['durationMs'] as num?)?.toInt() ?? 0;
+        final t = (meta['thumbnailPath'] as String?) ?? '';
+        if (t.isNotEmpty) thumbnailPath = t;
+      }
+
       final item = MediaItem(
         id: _uuid.v4(),
         title: p.basenameWithoutExtension(picked.name),
@@ -218,8 +297,10 @@ class LibraryProvider extends ChangeNotifier {
         type: type,
         sourceType: MediaSourceType.local,
         folderId: type == MediaType.video ? (folderId ?? 'folder_albums') : null,
+        durationMs: durationMs,
         fileSizeBytes: sizeBytes,
         addedAt: DateTime.now(),
+        thumbnailPath: thumbnailPath,
       );
       _items.insert(0, item);
       imported++;
@@ -241,6 +322,16 @@ class LibraryProvider extends ChangeNotifier {
     final isAudio = forceType == MediaType.audio || Formatters.isAudioPath(file.path);
     final type = isAudio ? MediaType.audio : MediaType.video;
     final stat = await file.stat();
+
+    int durationMs = 0;
+    String? thumbnailPath;
+    if (type == MediaType.video) {
+      final meta = await PhotosLibraryService.extractVideoMetadata(file.path);
+      durationMs = (meta['durationMs'] as num?)?.toInt() ?? 0;
+      final t = (meta['thumbnailPath'] as String?) ?? '';
+      if (t.isNotEmpty) thumbnailPath = t;
+    }
+
     final item = MediaItem(
       id: _uuid.v4(),
       title: p.basenameWithoutExtension(file.path),
@@ -248,8 +339,10 @@ class LibraryProvider extends ChangeNotifier {
       type: type,
       sourceType: sourceType,
       folderId: type == MediaType.video ? (folderId ?? 'folder_albums') : null,
+      durationMs: durationMs,
       fileSizeBytes: stat.size,
       addedAt: DateTime.now(),
+      thumbnailPath: thumbnailPath,
     );
     _items.insert(0, item);
     await _storage.saveMediaItems(_items);

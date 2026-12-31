@@ -6,6 +6,8 @@ import '../providers/library_provider.dart';
 import '../providers/player_provider.dart';
 import '../services/network_media_service.dart';
 import '../theme/app_theme.dart';
+import '../widgets/premium_paywall_sheet.dart';
+import 'music_player_screen.dart';
 import 'video_player_screen.dart';
 
 class NetworkCloudScreen extends StatefulWidget {
@@ -37,184 +39,38 @@ class _NetworkCloudScreenState extends State<NetworkCloudScreen>
     super.dispose();
   }
 
-  void _openAddConnections() {
+  Future<void> _openAddConnections() async {
+    if (!await PremiumPaywallSheet.requirePremium(context)) return;
+    if (!mounted) return;
     Navigator.of(context).push(
       MaterialPageRoute<void>(builder: (_) => const AddConnectionsScreen()),
     );
   }
 
-  Future<void> _browseCloudConnection(CloudConnection conn) async {
-    showDialog<void>(
-      context: context,
-      barrierDismissible: false,
-      builder: (_) => const Center(child: CircularProgressIndicator()),
-    );
-    try {
-      final entries = await NetworkMediaService.browseCloud(conn);
-      if (!mounted) return;
-      Navigator.pop(context);
-
-      showModalBottomSheet<void>(
-        context: context,
-        builder: (ctx) => SafeArea(
-          child: Padding(
-            padding: const EdgeInsets.all(16),
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(conn.name,
-                    style: const TextStyle(
-                        fontSize: 18, fontWeight: FontWeight.w700)),
-                const SizedBox(height: 8),
-                if (entries.isEmpty)
-                  const Padding(
-                    padding: EdgeInsets.symmetric(vertical: 20),
-                    child: Text(
-                      'No playable video/audio files found in this cloud folder.',
-                      style: TextStyle(color: AppColors.textSecondary),
-                    ),
-                  )
-                else
-                  ConstrainedBox(
-                    constraints: const BoxConstraints(maxHeight: 340),
-                    child: ListView.builder(
-                      shrinkWrap: true,
-                      itemCount: entries.length,
-                      itemBuilder: (_, idx) {
-                        final entry = entries[idx];
-                        return ListTile(
-                          leading: Icon(
-                            entry.mediaType == MediaType.audio
-                                ? Icons.music_note_rounded
-                                : Icons.movie_rounded,
-                            color: AppColors.primaryBlue,
-                          ),
-                          title: Text(entry.name),
-                          subtitle: Text(entry.subtitle),
-                          onTap: () async {
-                            final lib = context.read<LibraryProvider>();
-                            final playerProv = context.read<PlayerProvider>();
-                            final nav = Navigator.of(context);
-                            Navigator.pop(ctx);
-                            final item = await lib.addStreamUrl(
-                              url: entry.url,
-                              title: entry.name,
-                              type: entry.mediaType,
-                              sourceType: MediaSourceType.cloud,
-                            );
-                            if (!mounted) return;
-                            await playerProv.playMedia(item);
-                            if (!mounted) return;
-                            nav.push(
-                              MaterialPageRoute<void>(
-                                builder: (_) => VideoPlayerScreen(item: item),
-                              ),
-                            );
-                          },
-                        );
-                      },
-                    ),
-                  ),
-              ],
-            ),
-          ),
+  Future<void> _openCloudBrowser(CloudConnection conn) async {
+    if (!await PremiumPaywallSheet.requirePremium(context)) return;
+    if (!mounted) return;
+    Navigator.of(context).push(
+      MaterialPageRoute<void>(
+        builder: (_) => RemoteBrowserScreen.cloud(
+          connection: conn,
+          title: conn.name,
         ),
-      );
-    } catch (e) {
-      if (!mounted) return;
-      Navigator.pop(context);
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text('Cloud error: $e')),
-      );
-    }
+      ),
+    );
   }
 
-  Future<void> _browseNetworkSource(NetworkSource source) async {
-    showDialog<void>(
-      context: context,
-      barrierDismissible: false,
-      builder: (_) => const Center(child: CircularProgressIndicator()),
-    );
-    try {
-      final entries = await NetworkMediaService.browseSource(source);
-      if (!mounted) return;
-      Navigator.pop(context);
-
-      showModalBottomSheet<void>(
-        context: context,
-        builder: (ctx) => SafeArea(
-          child: Padding(
-            padding: const EdgeInsets.all(16),
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(source.name,
-                    style: const TextStyle(
-                        fontSize: 18, fontWeight: FontWeight.w700)),
-                const SizedBox(height: 8),
-                if (entries.isEmpty)
-                  const Padding(
-                    padding: EdgeInsets.symmetric(vertical: 20),
-                    child: Text(
-                      'Connected. No playable media files returned at this path.',
-                      style: TextStyle(color: AppColors.textSecondary),
-                    ),
-                  )
-                else
-                  ConstrainedBox(
-                    constraints: const BoxConstraints(maxHeight: 340),
-                    child: ListView.builder(
-                      shrinkWrap: true,
-                      itemCount: entries.length,
-                      itemBuilder: (_, idx) {
-                        final entry = entries[idx];
-                        return ListTile(
-                          leading: Icon(
-                            entry.mediaType == MediaType.audio
-                                ? Icons.music_note_rounded
-                                : Icons.movie_rounded,
-                            color: AppColors.primaryBlue,
-                          ),
-                          title: Text(entry.name),
-                          subtitle: Text(entry.subtitle),
-                          onTap: () async {
-                            final lib = context.read<LibraryProvider>();
-                            final playerProv = context.read<PlayerProvider>();
-                            final nav = Navigator.of(context);
-                            Navigator.pop(ctx);
-                            final item = await lib.addStreamUrl(
-                              url: entry.url,
-                              title: entry.name,
-                              type: entry.mediaType,
-                              sourceType: MediaSourceType.network,
-                            );
-                            if (!mounted) return;
-                            await playerProv.playMedia(item);
-                            if (!mounted) return;
-                            nav.push(
-                              MaterialPageRoute<void>(
-                                builder: (_) => VideoPlayerScreen(item: item),
-                              ),
-                            );
-                          },
-                        );
-                      },
-                    ),
-                  ),
-              ],
-            ),
-          ),
+  Future<void> _openNetworkBrowser(NetworkSource source) async {
+    if (!await PremiumPaywallSheet.requirePremium(context)) return;
+    if (!mounted) return;
+    Navigator.of(context).push(
+      MaterialPageRoute<void>(
+        builder: (_) => RemoteBrowserScreen.network(
+          source: source,
+          title: source.name,
         ),
-      );
-    } catch (e) {
-      if (!mounted) return;
-      Navigator.pop(context);
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text('Connection error: $e')),
-      );
-    }
+      ),
+    );
   }
 
   @override
@@ -289,7 +145,7 @@ class _NetworkCloudScreenState extends State<NetworkCloudScreen>
                         icon: const Icon(Icons.delete_outline),
                         onPressed: () => lib.deleteNetworkSource(src.id),
                       ),
-                      onTap: () => _browseNetworkSource(src),
+                      onTap: () => _openNetworkBrowser(src),
                     ),
                   ),
                 ),
@@ -345,11 +201,296 @@ class _NetworkCloudScreenState extends State<NetworkCloudScreen>
                         icon: const Icon(Icons.delete_outline),
                         onPressed: () => lib.deleteCloudConnection(c.id),
                       ),
-                      onTap: () => _browseCloudConnection(c),
+                      onTap: () => _openCloudBrowser(c),
                     ),
                   ),
                 ),
             ],
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class RemoteBrowserScreen extends StatefulWidget {
+  final NetworkSource? networkSource;
+  final CloudConnection? cloudConnection;
+  final String title;
+  final String? folderId;
+  final String? folderPath;
+  final List<RemoteMediaEntry>? preloadedEntries;
+
+  const RemoteBrowserScreen._({
+    this.networkSource,
+    this.cloudConnection,
+    required this.title,
+    this.folderId,
+    this.folderPath,
+    this.preloadedEntries,
+  });
+
+  factory RemoteBrowserScreen.network({
+    required NetworkSource source,
+    required String title,
+    String? folderId,
+    String? folderPath,
+    List<RemoteMediaEntry>? preloadedEntries,
+  }) =>
+      RemoteBrowserScreen._(
+        networkSource: source,
+        title: title,
+        folderId: folderId,
+        folderPath: folderPath,
+        preloadedEntries: preloadedEntries,
+      );
+
+  factory RemoteBrowserScreen.cloud({
+    required CloudConnection connection,
+    required String title,
+    String? folderId,
+    String? folderPath,
+    List<RemoteMediaEntry>? preloadedEntries,
+  }) =>
+      RemoteBrowserScreen._(
+        cloudConnection: connection,
+        title: title,
+        folderId: folderId,
+        folderPath: folderPath,
+        preloadedEntries: preloadedEntries,
+      );
+
+  @override
+  State<RemoteBrowserScreen> createState() => _RemoteBrowserScreenState();
+}
+
+class _RemoteBrowserScreenState extends State<RemoteBrowserScreen> {
+  List<RemoteMediaEntry> _entries = [];
+  bool _loading = true;
+  String? _error;
+  String _search = '';
+
+  @override
+  void initState() {
+    super.initState();
+    if (widget.preloadedEntries != null) {
+      _entries = widget.preloadedEntries!;
+      _loading = false;
+    } else {
+      _load();
+    }
+  }
+
+  Future<void> _load() async {
+    setState(() {
+      _loading = true;
+      _error = null;
+    });
+    try {
+      final list = widget.networkSource != null
+          ? await NetworkMediaService.browseSource(
+              widget.networkSource!,
+              folderId: widget.folderId,
+              folderPath: widget.folderPath,
+            )
+          : await NetworkMediaService.browseCloud(
+              widget.cloudConnection!,
+              folderId: widget.folderId,
+              folderPath: widget.folderPath,
+            );
+      if (mounted) {
+        setState(() {
+          _entries = list;
+          _loading = false;
+        });
+      }
+    } catch (e) {
+      if (mounted) {
+        setState(() {
+          _error = e.toString().replaceFirst('Exception: ', '');
+          _loading = false;
+        });
+      }
+    }
+  }
+
+  Future<void> _onEntryTap(RemoteMediaEntry entry) async {
+    if (entry.isDirectory) {
+      Navigator.of(context).push(
+        MaterialPageRoute<void>(
+          builder: (_) => widget.networkSource != null
+              ? RemoteBrowserScreen.network(
+                  source: widget.networkSource!,
+                  title: entry.name,
+                  folderId: entry.fileId,
+                  folderPath: entry.remotePath,
+                )
+              : RemoteBrowserScreen.cloud(
+                  connection: widget.cloudConnection!,
+                  title: entry.name,
+                  folderId: entry.fileId,
+                  folderPath: entry.remotePath,
+                ),
+        ),
+      );
+      return;
+    }
+
+    final lib = context.read<LibraryProvider>();
+    final playerProv = context.read<PlayerProvider>();
+    final nav = Navigator.of(context);
+    final messenger = ScaffoldMessenger.of(context);
+
+    try {
+      String url = entry.url;
+      if (widget.cloudConnection != null) {
+        url = await NetworkMediaService.resolveCloudPlayableUrl(
+          widget.cloudConnection!,
+          entry,
+        );
+      }
+      if (url.isEmpty) {
+        messenger.showSnackBar(
+          const SnackBar(content: Text('No playable stream URL for this item.')),
+        );
+        return;
+      }
+      final item = await lib.addStreamUrl(
+        url: url,
+        title: entry.name,
+        type: entry.mediaType,
+        sourceType: widget.cloudConnection != null
+            ? MediaSourceType.cloud
+            : MediaSourceType.network,
+      );
+      await playerProv.playMedia(item);
+      if (!mounted) return;
+      nav.push(
+        MaterialPageRoute<void>(
+          builder: (_) => entry.mediaType == MediaType.audio
+              ? const MusicPlayerScreen()
+              : VideoPlayerScreen(item: item),
+        ),
+      );
+    } catch (e) {
+      messenger.showSnackBar(SnackBar(content: Text('Playback error: $e')));
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final filtered = _search.isEmpty
+        ? _entries
+        : _entries
+            .where((e) => e.name.toLowerCase().contains(_search.toLowerCase()))
+            .toList();
+
+    return Scaffold(
+      backgroundColor: AppColors.background,
+      appBar: AppBar(
+        title: Text(widget.title),
+        actions: [
+          IconButton(
+            icon: const Icon(Icons.refresh_rounded),
+            onPressed: _load,
+          ),
+        ],
+      ),
+      body: Column(
+        children: [
+          Padding(
+            padding: const EdgeInsets.fromLTRB(16, 8, 16, 8),
+            child: TextField(
+              onChanged: (v) => setState(() => _search = v),
+              decoration: const InputDecoration(
+                hintText: 'Filter files or folders...',
+                prefixIcon: Icon(Icons.search_rounded),
+                isDense: true,
+              ),
+            ),
+          ),
+          Expanded(
+            child: _loading
+                ? const Center(child: CircularProgressIndicator())
+                : _error != null
+                    ? Center(
+                        child: Padding(
+                          padding: const EdgeInsets.all(24),
+                          child: Column(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              const Icon(Icons.cloud_off_rounded,
+                                  size: 48, color: AppColors.red),
+                              const SizedBox(height: 12),
+                              Text(
+                                _error!,
+                                textAlign: TextAlign.center,
+                                style: const TextStyle(
+                                    color: AppColors.textSecondary),
+                              ),
+                              const SizedBox(height: 16),
+                              ElevatedButton(
+                                onPressed: _load,
+                                child: const Text('Retry Connection'),
+                              ),
+                            ],
+                          ),
+                        ),
+                      )
+                    : filtered.isEmpty
+                        ? const Center(
+                            child: Text(
+                              'Connected! No media files found in this folder.',
+                              style: TextStyle(color: AppColors.textSecondary),
+                            ),
+                          )
+                        : RefreshIndicator(
+                            onRefresh: _load,
+                            child: ListView.separated(
+                              padding: const EdgeInsets.all(16),
+                              itemCount: filtered.length,
+                              separatorBuilder: (_, _) =>
+                                  const SizedBox(height: 8),
+                              itemBuilder: (_, idx) {
+                                final entry = filtered[idx];
+                                return Card(
+                                  child: ListTile(
+                                    leading: Icon(
+                                      entry.isDirectory
+                                          ? Icons.folder_rounded
+                                          : (entry.mediaType == MediaType.audio
+                                              ? Icons.music_note_rounded
+                                              : Icons.play_circle_filled_rounded),
+                                      color: entry.isDirectory
+                                          ? AppColors.orange
+                                          : AppColors.primaryBlue,
+                                      size: 28,
+                                    ),
+                                    title: Text(
+                                      entry.name,
+                                      maxLines: 1,
+                                      overflow: TextOverflow.ellipsis,
+                                    ),
+                                    subtitle: entry.subtitle.isNotEmpty
+                                        ? Text(
+                                            entry.subtitle,
+                                            style: const TextStyle(
+                                                color: AppColors.textSecondary,
+                                                fontSize: 12),
+                                          )
+                                        : null,
+                                    trailing: Icon(
+                                      entry.isDirectory
+                                          ? Icons.chevron_right_rounded
+                                          : Icons.play_arrow_rounded,
+                                      color: AppColors.textSecondary,
+                                    ),
+                                    onTap: () => _onEntryTap(entry),
+                                  ),
+                                );
+                              },
+                            ),
+                          ),
           ),
         ],
       ),
@@ -409,8 +550,10 @@ class AddConnectionsScreen extends StatelessWidget {
     );
   }
 
-  void _openNetworkForm(BuildContext context, NetworkProtocol proto,
-      String title, int defaultPort) {
+  Future<void> _openNetworkForm(BuildContext context, NetworkProtocol proto,
+      String title, int defaultPort) async {
+    if (!await PremiumPaywallSheet.requirePremium(context)) return;
+    if (!context.mounted) return;
     Navigator.of(context).push(
       MaterialPageRoute<void>(
         builder: (_) => _NetworkFormScreen(
@@ -422,8 +565,10 @@ class AddConnectionsScreen extends StatelessWidget {
     );
   }
 
-  void _openCloudForm(
-      BuildContext context, CloudProviderType type, String title) {
+  Future<void> _openCloudForm(
+      BuildContext context, CloudProviderType type, String title) async {
+    if (!await PremiumPaywallSheet.requirePremium(context)) return;
+    if (!context.mounted) return;
     Navigator.of(context).push(
       MaterialPageRoute<void>(
         builder: (_) => _CloudFormScreen(provider: type, title: title),
@@ -502,6 +647,7 @@ class _NetworkFormScreenState extends State<_NetworkFormScreen> {
   final _tokenCtrl = TextEditingController();
   late final TextEditingController _portCtrl;
   final _pathCtrl = TextEditingController();
+  bool _connecting = false;
 
   @override
   void initState() {
@@ -522,30 +668,50 @@ class _NetworkFormScreenState extends State<_NetworkFormScreen> {
   }
 
   Future<void> _connect() async {
+    if (!await PremiumPaywallSheet.requirePremium(context)) return;
+    if (!mounted) return;
     if (_urlCtrl.text.trim().isEmpty) {
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(content: Text('Please enter a server host or URL.')),
       );
       return;
     }
-    await context.read<LibraryProvider>().addNetworkSource(
-          NetworkSource(
-            id: _uuid.v4(),
-            name: _nameCtrl.text.trim().isEmpty
-                ? widget.title
-                : _nameCtrl.text.trim(),
-            protocol: widget.protocol,
-            host: _urlCtrl.text.trim(),
-            port: int.tryParse(_portCtrl.text.trim()) ?? widget.defaultPort,
-            username: _userCtrl.text.trim(),
-            password: _passCtrl.text,
-            token: _tokenCtrl.text.trim(),
-            basePath: _pathCtrl.text.trim(),
+
+    final source = NetworkSource(
+      id: _uuid.v4(),
+      name: _nameCtrl.text.trim().isEmpty ? widget.title : _nameCtrl.text.trim(),
+      protocol: widget.protocol,
+      host: _urlCtrl.text.trim(),
+      port: int.tryParse(_portCtrl.text.trim()) ?? widget.defaultPort,
+      username: _userCtrl.text.trim(),
+      password: _passCtrl.text,
+      token: _tokenCtrl.text.trim(),
+      basePath: _pathCtrl.text.trim(),
+    );
+
+    final lib = context.read<LibraryProvider>();
+    final messenger = ScaffoldMessenger.of(context);
+    setState(() => _connecting = true);
+    try {
+      final entries = await NetworkMediaService.browseSource(source);
+      await lib.addNetworkSource(source);
+      if (!mounted) return;
+      Navigator.of(context).pushReplacement(
+        MaterialPageRoute<void>(
+          builder: (_) => RemoteBrowserScreen.network(
+            source: source,
+            title: source.name,
+            preloadedEntries: entries,
           ),
-        );
-    if (!mounted) return;
-    Navigator.of(context).pop();
-    Navigator.of(context).pop();
+        ),
+      );
+    } catch (e) {
+      if (!mounted) return;
+      setState(() => _connecting = false);
+      messenger.showSnackBar(
+        SnackBar(content: Text('Connection failed: $e')),
+      );
+    }
   }
 
   @override
@@ -559,11 +725,21 @@ class _NetworkFormScreenState extends State<_NetworkFormScreen> {
       appBar: AppBar(
         title: Text(widget.title),
         actions: [
-          TextButton(
-            onPressed: _connect,
-            child: const Text('Connect',
-                style: TextStyle(fontWeight: FontWeight.w700, fontSize: 16)),
-          ),
+          if (_connecting)
+            const Padding(
+              padding: EdgeInsets.all(14),
+              child: SizedBox(
+                width: 20,
+                height: 20,
+                child: CircularProgressIndicator(strokeWidth: 2),
+              ),
+            )
+          else
+            TextButton(
+              onPressed: _connect,
+              child: const Text('Connect',
+                  style: TextStyle(fontWeight: FontWeight.w700, fontSize: 16)),
+            ),
         ],
       ),
       body: ListView(
@@ -596,7 +772,7 @@ class _NetworkFormScreenState extends State<_NetworkFormScreen> {
                   ),
                 ),
                 const Divider(),
-                _fieldRow('URL', _urlCtrl, '192.168.1.13 or local-server'),
+                _fieldRow('URL', _urlCtrl, '192.168.1.13 or http://server'),
                 const Divider(),
                 if (isMediaServer)
                   _fieldRow('API Token', _tokenCtrl, 'X-Plex-Token / API Key')
@@ -666,6 +842,7 @@ class _CloudFormScreenState extends State<_CloudFormScreen> {
   final _emailCtrl = TextEditingController();
   final _tokenCtrl = TextEditingController();
   final _urlCtrl = TextEditingController();
+  bool _connecting = false;
 
   @override
   void dispose() {
@@ -677,22 +854,50 @@ class _CloudFormScreenState extends State<_CloudFormScreen> {
   }
 
   Future<void> _connect() async {
-    await context.read<LibraryProvider>().addCloudConnection(
-          CloudConnection(
-            id: _uuid.v4(),
-            name: _nameCtrl.text.trim().isEmpty
-                ? widget.title
-                : _nameCtrl.text.trim(),
-            provider: widget.provider,
-            accountEmail: _emailCtrl.text.trim(),
-            accessToken: _tokenCtrl.text.trim(),
-            endpointUrl: _urlCtrl.text.trim(),
-            connectedAt: DateTime.now(),
-          ),
-        );
+    if (!await PremiumPaywallSheet.requirePremium(context)) return;
     if (!mounted) return;
-    Navigator.of(context).pop();
-    Navigator.of(context).pop();
+    if (_tokenCtrl.text.trim().isEmpty && _urlCtrl.text.trim().isEmpty) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text('Enter an Access Token or Share / WebDAV URL.'),
+        ),
+      );
+      return;
+    }
+
+    final conn = CloudConnection(
+      id: _uuid.v4(),
+      name: _nameCtrl.text.trim().isEmpty ? widget.title : _nameCtrl.text.trim(),
+      provider: widget.provider,
+      accountEmail: _emailCtrl.text.trim(),
+      accessToken: _tokenCtrl.text.trim(),
+      endpointUrl: _urlCtrl.text.trim(),
+      connectedAt: DateTime.now(),
+    );
+
+    final lib = context.read<LibraryProvider>();
+    final messenger = ScaffoldMessenger.of(context);
+    setState(() => _connecting = true);
+    try {
+      final entries = await NetworkMediaService.browseCloud(conn);
+      await lib.addCloudConnection(conn);
+      if (!mounted) return;
+      Navigator.of(context).pushReplacement(
+        MaterialPageRoute<void>(
+          builder: (_) => RemoteBrowserScreen.cloud(
+            connection: conn,
+            title: conn.name,
+            preloadedEntries: entries,
+          ),
+        ),
+      );
+    } catch (e) {
+      if (!mounted) return;
+      setState(() => _connecting = false);
+      messenger.showSnackBar(
+        SnackBar(content: Text('Cloud connection failed: $e')),
+      );
+    }
   }
 
   @override
@@ -702,11 +907,21 @@ class _CloudFormScreenState extends State<_CloudFormScreen> {
       appBar: AppBar(
         title: Text(widget.title),
         actions: [
-          TextButton(
-            onPressed: _connect,
-            child: const Text('Connect',
-                style: TextStyle(fontWeight: FontWeight.w700, fontSize: 16)),
-          ),
+          if (_connecting)
+            const Padding(
+              padding: EdgeInsets.all(14),
+              child: SizedBox(
+                width: 20,
+                height: 20,
+                child: CircularProgressIndicator(strokeWidth: 2),
+              ),
+            )
+          else
+            TextButton(
+              onPressed: _connect,
+              child: const Text('Connect',
+                  style: TextStyle(fontWeight: FontWeight.w700, fontSize: 16)),
+            ),
         ],
       ),
       body: ListView(
@@ -748,7 +963,7 @@ class _CloudFormScreenState extends State<_CloudFormScreen> {
                   controller: _tokenCtrl,
                   decoration: const InputDecoration(
                     labelText: 'Access Token',
-                    hintText: 'OAuth Bearer token (for Dropbox/Box)',
+                    hintText: 'OAuth Bearer token',
                     filled: false,
                     border: InputBorder.none,
                     enabledBorder: InputBorder.none,

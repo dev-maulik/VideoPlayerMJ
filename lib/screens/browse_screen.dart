@@ -11,6 +11,7 @@ import '../providers/library_provider.dart';
 import '../providers/player_provider.dart';
 import '../services/web_sniffer_service.dart';
 import '../theme/app_theme.dart';
+import '../widgets/premium_paywall_sheet.dart';
 import 'video_player_screen.dart';
 import 'video_to_mp3_screen.dart';
 
@@ -184,9 +185,15 @@ class _BrowseScreenState extends State<BrowseScreen> {
 
                             // Red Banner: YouTube With PIP
                             GestureDetector(
-                              onTap: () => _openBuiltInBrowser(
-                                  'https://m.youtube.com',
-                                  preferPip: true),
+                              onTap: () async {
+                                if (!await PremiumPaywallSheet.requirePremium(
+                                    context)) {
+                                  return;
+                                }
+                                if (!mounted) return;
+                                _openBuiltInBrowser('https://m.youtube.com',
+                                    preferPip: true);
+                              },
                               child: Container(
                                 width: double.infinity,
                                 padding: const EdgeInsets.all(20),
@@ -252,12 +259,19 @@ class _BrowseScreenState extends State<BrowseScreen> {
                               children: [
                                 Expanded(
                                   child: GestureDetector(
-                                    onTap: () => Navigator.of(context).push(
-                                      MaterialPageRoute<void>(
-                                        builder: (_) =>
-                                            const VideoToMp3Screen(),
-                                      ),
-                                    ),
+                                    onTap: () async {
+                                      if (!await PremiumPaywallSheet
+                                          .requirePremium(context)) {
+                                        return;
+                                      }
+                                      if (!context.mounted) return;
+                                      Navigator.of(context).push(
+                                        MaterialPageRoute<void>(
+                                          builder: (_) =>
+                                              const VideoToMp3Screen(),
+                                        ),
+                                      );
+                                    },
                                     child: Container(
                                       height: 174,
                                       padding: const EdgeInsets.all(18),

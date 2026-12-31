@@ -6,6 +6,7 @@ import '../models/media_item.dart';
 import '../providers/library_provider.dart';
 import '../providers/player_provider.dart';
 import '../theme/app_theme.dart';
+import '../widgets/premium_paywall_sheet.dart';
 import 'video_player_screen.dart';
 
 class IptvScreen extends StatefulWidget {
@@ -21,6 +22,8 @@ class _IptvScreenState extends State<IptvScreen> {
   String _search = '';
 
   Future<void> _openAddPlaylistScreen() async {
+    if (!await PremiumPaywallSheet.requirePremium(context)) return;
+    if (!mounted) return;
     final addedId = await Navigator.of(context).push<String>(
       MaterialPageRoute<String>(
         fullscreenDialog: true,

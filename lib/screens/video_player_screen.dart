@@ -14,6 +14,7 @@ import '../services/storage_service.dart';
 import '../services/subtitle_service.dart';
 import '../theme/app_theme.dart';
 import '../utils/formatters.dart';
+import '../widgets/premium_paywall_sheet.dart';
 
 class VideoPlayerScreen extends StatefulWidget {
   final MediaItem item;
@@ -232,7 +233,12 @@ class _VideoPlayerScreenState extends State<VideoPlayerScreen> {
                   ),
                   const Spacer(),
                   TextButton.icon(
-                    onPressed: () {
+                    onPressed: () async {
+                      if (lib.bookmarks.length >= 3 &&
+                          !await PremiumPaywallSheet.requirePremium(context)) {
+                        return;
+                      }
+                      if (!ctx.mounted) return;
                       Navigator.pop(ctx);
                       _addBookmarkDialog();
                     },
@@ -479,6 +485,10 @@ class _VideoPlayerScreenState extends State<VideoPlayerScreen> {
                       onPressed: searching
                           ? null
                           : () async {
+                              if (!await PremiumPaywallSheet.requirePremium(
+                                  context)) {
+                                return;
+                              }
                               setModalState(() => searching = true);
                               final res = await SubtitleService.searchSubtitles(
                                   searchCtrl.text);
@@ -889,7 +899,12 @@ class _VideoPlayerScreenState extends State<VideoPlayerScreen> {
                                     Icons.picture_in_picture_alt_rounded,
                                     color: Colors.white,
                                   ),
-                                  onPressed: () {
+                                  onPressed: () async {
+                                    if (!await PremiumPaywallSheet.requirePremium(
+                                        context)) {
+                                      return;
+                                    }
+                                    if (!context.mounted) return;
                                     playerProv.toggleInAppPip(true);
                                     Navigator.of(context).pop();
                                   },
@@ -898,7 +913,14 @@ class _VideoPlayerScreenState extends State<VideoPlayerScreen> {
                                   tooltip: 'Cast to TV / AirPlay',
                                   icon: const Icon(Icons.cast_rounded,
                                       color: Colors.white),
-                                  onPressed: _showCastSheet,
+                                  onPressed: () async {
+                                    if (!await PremiumPaywallSheet.requirePremium(
+                                        context)) {
+                                      return;
+                                    }
+                                    if (!mounted) return;
+                                    _showCastSheet();
+                                  },
                                 ),
                               ],
                               IconButton(

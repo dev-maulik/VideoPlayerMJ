@@ -80,6 +80,13 @@ import UserNotifications
           DispatchQueue.main.async {
             self?.presentPhotosPicker(result: result)
           }
+        case "extractVideoMetadata":
+          guard let args = call.arguments as? [String: Any],
+                let path = args["path"] as? String else {
+            result(FlutterError(code: "INVALID_ARGS", message: "Missing path", details: nil))
+            return
+          }
+          self?.extractVideoMetadata(path: path, result: result)
         case "resolvePhotoVideoPath":
           guard let args = call.arguments as? [String: Any],
                 let assetId = args["assetId"] as? String else {
@@ -516,6 +523,44 @@ import UserNotifications
 
     group.notify(queue: .main) {
       pendingResult(savedItems)
+    }
+  }
+
+  private func extractVideoMetadata(path: String, result: @escaping FlutterResult) {
+    DispatchQueue.global(qos: .userInitiated).async {
+      let url = URL(fileURLWithPath: path)
+      let avAsset = AVURLAsset(url: url)
+      let sec = CMTimeGetSeconds(avAsset.duration)
+      let durationMs = (sec.isFinite && sec > 0) ? Int(sec * 1000) : 0
+      let attrs = try? FileManager.default.attributesOfItem(atPath: path)
+      let sizeBytes = (attrs?[.size] as? NSNumber)?.intValue ?? 0
+
+      let thumbDir = FileManager.default.urls(for: .cachesDirectory, in: .userDomainMask)
+        .first!
+        .appendingPathComponent("PlayAllThumbs", isDirectory: true)
+      try? FileManager.default.createDirectory(at: thumbDir, withIntermediateDirectories: true)
+
+      let thumbName = "\(path.hashValue.magnitude).jpg"
+      let thumbUrl = thumbDir.appendingPathComponent(thumbName)
+      if !FileManager.default.fileExists(atPath: thumbUrl.path) {
+        let generator = AVAssetImageGenerator(asset: avAsset)
+        generator.appliesPreferredTrackTransform = true
+        generator.maximumSize = CGSize(width: 400, height: 300)
+        if let cgImg = try? generator.copyCGImage(at: CMTime(seconds: 0.5, preferredTimescale: 600), actualTime: nil) {
+          let uiImg = UIImage(cgImage: cgImg)
+          if let jpg = uiImg.jpegData(compressionQuality: 0.78) {
+            try? jpg.write(to: thumbUrl)
+          }
+        }
+      }
+
+      DispatchQueue.main.async {
+        result([
+          "durationMs": durationMs,
+          "sizeBytes": sizeBytes,
+          "thumbnailPath": FileManager.default.fileExists(atPath: thumbUrl.path) ? thumbUrl.path : "",
+        ])
+      }
     }
   }
 

@@ -222,21 +222,29 @@ class _VideosScreenState extends State<VideosScreen> {
                       icon: Icons.live_tv_rounded,
                       iconColor: AppColors.green,
                       label: 'IPTV',
-                      onTap: () => Navigator.of(context).push(
-                        MaterialPageRoute<void>(
-                            builder: (_) => const IptvScreen()),
-                      ),
+                      onTap: () async {
+                        if (!await PremiumPaywallSheet.requirePremium(context)) return;
+                        if (!context.mounted) return;
+                        Navigator.of(context).push(
+                          MaterialPageRoute<void>(
+                              builder: (_) => const IptvScreen()),
+                        );
+                      },
                     ),
                     _QuickActionChip(
                       icon: Icons.language_rounded,
                       iconColor: AppColors.teal,
                       label: 'Network',
-                      onTap: () => Navigator.of(context).push(
-                        MaterialPageRoute<void>(
-                          builder: (_) =>
-                              const NetworkCloudScreen(initialTab: 0),
-                        ),
-                      ),
+                      onTap: () async {
+                        if (!await PremiumPaywallSheet.requirePremium(context)) return;
+                        if (!context.mounted) return;
+                        Navigator.of(context).push(
+                          MaterialPageRoute<void>(
+                            builder: (_) =>
+                                const NetworkCloudScreen(initialTab: 0),
+                          ),
+                        );
+                      },
                     ),
                     _QuickActionChip(
                       icon: Icons.wifi_rounded,
@@ -252,12 +260,16 @@ class _VideosScreenState extends State<VideosScreen> {
                       icon: Icons.cloud_outlined,
                       iconColor: AppColors.cyan,
                       label: 'Cloud',
-                      onTap: () => Navigator.of(context).push(
-                        MaterialPageRoute<void>(
-                          builder: (_) =>
-                              const NetworkCloudScreen(initialTab: 1),
-                        ),
-                      ),
+                      onTap: () async {
+                        if (!await PremiumPaywallSheet.requirePremium(context)) return;
+                        if (!context.mounted) return;
+                        Navigator.of(context).push(
+                          MaterialPageRoute<void>(
+                            builder: (_) =>
+                                const NetworkCloudScreen(initialTab: 1),
+                          ),
+                        );
+                      },
                     ),
                   ],
                 ),

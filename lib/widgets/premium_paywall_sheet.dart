@@ -26,6 +26,14 @@ class PremiumPaywallSheet extends StatefulWidget {
     );
   }
 
+  static Future<bool> requirePremium(BuildContext context) async {
+    final settingsProv = context.read<SettingsProvider>();
+    if (settingsProv.settings.isPremium) return true;
+    await show(context);
+    if (!context.mounted) return false;
+    return context.read<SettingsProvider>().settings.isPremium;
+  }
+
   @override
   State<PremiumPaywallSheet> createState() => _PremiumPaywallSheetState();
 }
